@@ -26,7 +26,7 @@ import { pixelSVG } from "./pixels";
 import { isMuted, resetAudio, setLoud, setMuted, sfx, unlockAudio } from "./sfx";
 import { LocalSource, OnlineSource, type Opponent, type TableSource, type Update } from "./source";
 import { type Saved, START_STACK, type Theme, defaults, emptyStats, load, save } from "./storage";
-import { paintSpace, setBackdropTheme } from "./space";
+import { GHOST, GHOST_PALETTE, paintSpace, setBackdropTheme } from "./space";
 import { paintTable, setTableTheme, tableSwatch } from "./table";
 import { THEMES, THEME_COLORS, THEME_NAMES, isTheme } from "./themes";
 import { devSeed, isFast, reducedMotion, sleep } from "./timing";
@@ -119,6 +119,7 @@ export class TableApp {
         <button class="icon-btn" data-ui="menu" aria-label="Menu and stats" aria-haspopup="dialog">${icon(ICONS.menu)}</button>
       </header>
       <main class="felt" aria-label="Poker table">
+        <div class="felt-life" aria-hidden="true">${`<i>${pixelSVG(GHOST, GHOST_PALETTE, 4)}</i>`.repeat(3)}</div>
         <div class="upper"></div>
         <div class="middle">
           <div class="board" role="group" aria-label="Board"></div>

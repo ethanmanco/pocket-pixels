@@ -4,7 +4,14 @@
 //   neon     a synthwave sunset over a glowing grid
 //   vegas    a night skyline with lit windows and searchlights
 //   ocean    deep water with light rays, seaweed and a sandy floor
-//   haunted  a full moon over a foggy graveyard, with bats
+//   haunted  a full moon over a foggy graveyard: bats, ghosts, glowing eyes
+//            and ghouls' hands clawing up from the graves
+//   jungle   a night jungle: hanging vines and fronds, tiki torches, fireflies
+//   arctic   an aurora over snowy mountains, with snowfall
+//   desert   a sunset over mesas and saguaro cacti
+//   volcano  an erupting volcano over a river of lava, with rising embers
+//   sakura   cherry blossom branches, Mount Fuji and the moon, falling petals
+//   terminal green code raining down a black screen
 //   classic  plain (drawn by CSS)
 // Big set pieces (planet, sun, moon, fish) only appear on wide screens: on a
 // phone the table covers the middle. A few CSS-animated sparkles (stars, or
@@ -12,6 +19,7 @@
 
 import { Rng } from "../engine/rng";
 import { SUIT_SHAPES } from "./cards";
+import { pixelSVG } from "./pixels";
 import { DEFAULT_THEME, type Theme } from "./themes";
 
 const PX = 3; // screen pixels per art pixel
@@ -34,6 +42,8 @@ interface Paint {
   wide: boolean;
   rng: Rng;
   put(x: number, y: number, c: RGB): void;
+  /** Blend a color over what's there (0 to 1). */
+  mix(x: number, y: number, c: RGB, a: number): void;
 }
 
 /** A dithered vertical gradient between rows y0 and y1. */
@@ -69,6 +79,20 @@ function ball(p: Paint, cx: number, cy: number, r: number, shades: RGB[], bias =
       p.put(cx + x, cy + y, shades[band]!);
     }
   }
+}
+
+/** A sprite in several colors: each letter is looked up in `colors`; "." is clear. */
+function sprite2(p: Paint, rows: readonly string[], x0: number, y0: number, colors: Record<string, RGB>, alpha = 1, scale = 1): void {
+  rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    const c = colors[ch];
+    if (!c) return;
+    for (let sy = 0; sy < scale; sy++) for (let sx = 0; sx < scale; sx++) {
+      const px = x0 + x * scale + sx;
+      const py = y0 + y * scale + sy;
+      if (alpha >= 1) p.put(px, py, c);
+      else p.mix(px, py, c, alpha);
+    }
+  }));
 }
 
 /** A small sprite from rows of "X" and ".". */
@@ -319,7 +343,7 @@ function ocean(p: Paint): void {
   }
 }
 
-function haunted(p: Paint): void {
+function graveyard(p: Paint): void {
   const { w, h, rng } = p;
   gradient(p, hexes(["#07050c", "#0e0818", "#170c24", "#21102c"]));
   stars(p, 170, hexes(["#ffffff", "#d9c8ff"]), Math.round(h * 0.6));
@@ -401,15 +425,378 @@ function haunted(p: Paint): void {
   }
 }
 
-const SCENES: Record<Theme, ((p: Paint) => void) | null> = { space, neon, vegas, ocean, haunted, classic: null };
 
-/** Where the slow sparkles go: stars in the sky, or bubbles everywhere under the sea. */
-const SPARKLES: Record<Theme, { count: number; top: number }> = {
+/** A little ghost, also used drifting over the Haunted table (see app.ts). */
+export const GHOST = [
+  "...XXX...",
+  ".XXXXXXX.",
+  "XXXXXXXXX",
+  "XXEEXEEXX",
+  "XXEEXEEXX",
+  "XXXXXXXXX",
+  "XXXXOXXXX",
+  "XXXXXXXXX",
+  "XXXXXXXXX",
+  "X.XX.XX.X",
+];
+export const GHOST_PALETTE = { X: "#d8def5", E: "#120a1c", O: "#120a1c" };
+const GHOST_COLORS = { X: hex(GHOST_PALETTE.X), E: hex(GHOST_PALETTE.E), O: hex(GHOST_PALETTE.O) };
+const HAND = [
+  "X.X.X..",
+  "X.X.X..",
+  "XXXXX.X",
+  "XXXXXXX",
+  ".XXXXX.",
+  ".XXXX..",
+  ".XXXX..",
+  ".SSSS..",
+  ".S.SS..",
+];
+
+/** The graveyard, then its residents: ghosts, eyes in the dark, and ghouls clawing out of the ground. */
+function haunted(p: Paint): void {
+  graveyard(p);
+  const { w, h, rng } = p;
+  const hillY = (x: number) => Math.round(h * 0.9 - Math.sin((x / w) * Math.PI) * h * 0.04 + Math.sin(x * 0.05) * 1.5);
+  // Ghoul hands reaching up out of the hill.
+  const SKIN = { X: hex("#6f9a52"), S: hex("#3a3046") };
+  for (let i = 0, x = 6 + rng.int(10); x < w - 8; i++, x += 22 + rng.int(p.wide ? 40 : 24)) {
+    sprite2(p, HAND, x, hillY(x + 3) - HAND.length + 2 + rng.int(2), SKIN);
+    // Dirt kicked up around the wrist.
+    for (let k = 0; k < 5; k++) p.put(x + rng.int(9) - 1, hillY(x + 3) + rng.int(2), hex("#1e1426"));
+  }
+  // Pairs of glowing eyes, low in the dark.
+  const EYES = hexes(["#ff3b3b", "#9dff8a", "#ffd166"]);
+  for (let i = 0; i < (p.wide ? 7 : 4); i++) {
+    const x = 4 + rng.int(w - 8);
+    const y = hillY(x) + 3 + rng.int(Math.max(2, h - hillY(x) - 5));
+    const c = EYES[rng.int(EYES.length)]!;
+    p.put(x, y, c);
+    p.put(x + 3, y, c);
+  }
+  // Ghosts drifting in the sky (see-through), and one over the graves.
+  const spots: [number, number][] = p.wide
+    ? [[0.74, 0.16], [0.93, 0.4], [0.62, 0.32], [0.05, 0.12], [0.45, 0.07]]
+    : [[0.82, 0.02], [0.08, 0.86]];
+  spots.forEach(([gx, gy], i) => sprite2(p, GHOST, Math.round(w * gx), Math.round(h * gy), GHOST_COLORS, 0.45 + (i % 2) * 0.2, i % 2 ? 1 : 2));
+}
+
+function jungle(p: Paint): void {
+  const { w, h, rng } = p;
+  gradient(p, hexes(["#03100b", "#051a12", "#082318", "#0b2a1c"]));
+  stars(p, 180, hexes(["#ffffff", "#d4ffb0"]), Math.round(h * 0.4));
+  if (p.wide) ball(p, Math.round(w * 0.84), Math.round(h * 0.22), Math.max(8, Math.round(Math.min(w, h) * 0.09)), hexes(["#bdb880", "#e0daa4", "#f7f2c8"]), 0.7);
+
+  // Tree line far off, then nearer bushes at the bottom.
+  for (const [shade, base, size] of [["#06180f", 0.72, 0.1], ["#041209", 0.86, 0.08]] as const) {
+    const c = hex(shade);
+    for (let x = -4; x < w + 4; x += 3 + rng.int(5)) {
+      const r = Math.round(h * size * (0.5 + rng.next() * 0.6));
+      const cy = Math.round(h * base) + rng.int(4);
+      for (let y = -r; y <= r; y++) for (let dx = -r; dx <= r; dx++) if (dx * dx + y * y <= r * r) p.put(x + dx, cy + y, c);
+      for (let y = cy; y < h; y++) for (let dx = -r; dx <= r; dx++) p.put(x + dx, y, c);
+    }
+  }
+
+  // Fronds reaching in from the top corners, and vines hanging between.
+  const LEAF = hexes(["#0e3a20", "#145028", "#1b6a34"]);
+  for (const side of [1, -1]) {
+    const ox = side > 0 ? -2 : w + 1;
+    for (let f = 0; f < 3; f++) {
+      const ang = 0.35 + f * 0.35;
+      const len = Math.round(Math.min(w, h) * (0.32 - f * 0.05));
+      const c = LEAF[f % LEAF.length]!;
+      for (let d = 0; d < len; d++) {
+        const t = d / len;
+        const x = Math.round(ox + side * Math.cos(ang) * d);
+        const y = Math.round(-2 + Math.sin(ang) * d + t * t * len * 0.35);
+        p.put(x, y, c);
+        if (d % 2 === 0 && d > 3) {
+          // Leaflets on both sides of the spine, shorter toward the tip.
+          const leaf = Math.round((1 - t) * 7) + 2;
+          for (let k = 1; k <= leaf; k++) {
+            p.put(x + side * Math.round(k * 0.4), y - k, c);
+            p.put(x - side * Math.round(k * 0.2), y + k, c);
+          }
+        }
+      }
+    }
+  }
+  for (let i = 0; i < (p.wide ? 9 : 4); i++) {
+    const x0 = Math.round(w * (0.15 + rng.next() * 0.7));
+    const len = Math.round(h * (0.05 + rng.next() * 0.15));
+    for (let y = 0; y < len; y++) {
+      const x = x0 + Math.round(Math.sin(y * 0.2) * 1.2);
+      p.put(x, y, LEAF[0]!);
+      if (y % 4 === 2) { p.put(x + 1, y, LEAF[1]!); p.put(x - 1, y + 1, LEAF[1]!); }
+    }
+  }
+
+  // Tiki torches at the edges.
+  const POLE = hex("#4a3018");
+  const BAND = hex("#2a1a0c");
+  const FLAME = hexes(["#ff4f1f", "#ff9f1c", "#ffd166", "#fff1c1"]);
+  for (const tx of [Math.round(w * 0.04), Math.round(w * 0.96) - 2]) {
+    const top = Math.round(h * 0.74);
+    for (let y = top; y < h; y++) for (let dx = 0; dx < 3; dx++) p.put(tx + dx, y, (y - top) % 9 === 3 ? BAND : POLE);
+    for (let dx = -1; dx < 4; dx++) p.put(tx + dx, top, BAND);
+    for (let y = 0; y < 9; y++) {
+      const half = Math.max(0, Math.round((9 - y) * 0.35 - (y < 2 ? 1 : 0)));
+      for (let dx = -half; dx <= half; dx++) {
+        const c = FLAME[Math.min(FLAME.length - 1, Math.floor((1 - Math.abs(dx) / (half + 1)) * 2 + (9 - y) / 9 + dither(dx, y)))]!;
+        p.put(tx + 1 + dx, top - 1 - (8 - y), c);
+      }
+    }
+  }
+}
+
+function arctic(p: Paint): void {
+  const { w, h, rng } = p;
+  gradient(p, hexes(["#020814", "#04102a", "#081a3a", "#0c2446"]));
+  stars(p, 120, hexes(["#ffffff", "#cfe3ff"]), Math.round(h * 0.7));
+
+  // Aurora: curtains of light hanging over the mountains.
+  const AURORA = hexes(["#0c3a4a", "#137a64", "#2fd49a", "#8affc8"]);
+  const FRINGE = hex("#3a2470");
+  for (let x = 0; x < w; x++) {
+    const base = h * (0.32 + 0.06 * Math.sin(x * 0.03) + 0.03 * Math.sin(x * 0.071 + 1));
+    const tall = h * (0.16 + 0.05 * Math.sin(x * 0.05 + 2));
+    const curtain = 0.55 + 0.45 * Math.sin(x * 0.45) * Math.sin(x * 0.09);
+    for (let y = Math.floor(base - tall - 4); y < base; y++) {
+      const v = (1 - (base - y) / tall) * curtain;
+      if (y < base - tall) { if (dither(x, y) < 0.3) p.put(x, y, FRINGE); continue; }
+      if (v < 0.08 + dither(x, y) * 0.35) continue;
+      p.put(x, y, AURORA[Math.min(AURORA.length - 1, Math.floor(v * AURORA.length))]!);
+    }
+  }
+
+  // Two ranges of mountains with snowy peaks.
+  for (const [body, cap, base, tall] of [["#1a2c44", "#cbd9ea", 0.78, 0.3], ["#0e1a2c", "#a8bcd4", 0.86, 0.22]] as const) {
+    const B = hex(body);
+    const C = hex(cap);
+    const peaks: [number, number][] = [];
+    for (let x = -20; x < w + 20; x += 18 + rng.int(26)) peaks.push([x, h * (base - tall * (0.4 + rng.next() * 0.6))]);
+    for (let x = 0; x < w; x++) {
+      let top = h;
+      for (const [px, py] of peaks) top = Math.min(top, py + Math.abs(x - px) * 0.9);
+      top = Math.round(top);
+      for (let y = Math.max(0, top); y < h; y++) {
+        const snowLine = top + 3 + ((x * 7) % 3);
+        p.put(x, y, y < snowLine && top < h * base - 2 ? C : B);
+      }
+    }
+  }
+  // Snow on the ground.
+  const SNOW = hexes(["#a8c4dc", "#cfe0f0"]);
+  for (let y = Math.round(h * 0.94); y < h; y++) for (let x = 0; x < w; x++) p.put(x, y, SNOW[dither(x, y) < 0.5 ? 0 : 1]!);
+}
+
+function desert(p: Paint): void {
+  const { w, h, rng } = p;
+  const horizon = Math.round(h * (p.wide ? 0.66 : 0.8));
+  gradient(p, hexes(["#1a0a2e", "#3a1240", "#7a2244", "#c4462e", "#f08a3a"]), 0, horizon);
+  stars(p, 220, hexes(["#ffffff", "#ffe9b0"]), Math.round(horizon * 0.3));
+  if (p.wide) {
+    const r = Math.max(10, Math.round(Math.min(w, h) * 0.14));
+    const SUN = hexes(["#ffb347", "#ffd166", "#ffe9a0"]);
+    const sx = Math.round(w * 0.84);
+    for (let y = -r; y <= 0; y++) for (let x = -r; x <= r; x++) {
+      if (x * x + y * y > r * r) continue;
+      p.put(sx + x, horizon + y, SUN[Math.min(2, Math.floor(((-y) / r) * 2.5 + dither(x, y)))]!);
+    }
+  }
+  // Flat-topped mesas: far ones dusky, near ones darker.
+  for (const [shade, tall, gap] of [["#5a1e34", 0.16, 30], ["#3a1220", 0.11, 22]] as const) {
+    const c = hex(shade);
+    for (let x = -10 + rng.int(10); x < w; x += gap + rng.int(gap)) {
+      const mw = 12 + rng.int(28);
+      const top = horizon - Math.round(h * tall * (0.4 + rng.next() * 0.6));
+      for (let dx = 0; dx < mw; dx++) {
+        // Sloped sides, a flat top.
+        const edge = Math.min(dx, mw - 1 - dx);
+        const y0 = top + Math.max(0, 4 - edge) * 2;
+        for (let y = y0; y < horizon; y++) p.put(x + dx, y, c);
+      }
+    }
+  }
+  gradient(p, hexes(["#3a1418", "#24100e", "#160a08"]), horizon, h);
+  // Saguaro cacti standing on the sand.
+  const CACTUS = hex("#0f0606");
+  for (let x = 4 + rng.int(10); x < w - 6; x += 26 + rng.int(p.wide ? 60 : 30)) {
+    const base = horizon + 3 + rng.int(Math.max(2, h - horizon - 4));
+    const tall = Math.round(h * (0.06 + rng.next() * 0.1));
+    for (let y = 0; y < tall; y++) for (let dx = 0; dx < 3; dx++) if (!(y === tall - 1 && dx !== 1)) p.put(x + dx, base - y, CACTUS);
+    for (const [side, at, up] of [[-1, 0.4, 0.35], [1, 0.55, 0.3]] as const) {
+      const ay = base - Math.round(tall * at);
+      const ax = side < 0 ? x - 3 : x + 3;
+      for (let dx = 0; dx < 3; dx++) { p.put(ax + dx, ay, CACTUS); p.put(ax + dx, ay - 1, CACTUS); }
+      const armX = side < 0 ? ax : ax + 1;
+      for (let y = 0; y < Math.round(tall * up); y++) { p.put(armX, ay - y, CACTUS); p.put(armX + 1, ay - y, CACTUS); }
+    }
+  }
+}
+
+function volcano(p: Paint): void {
+  const { w, h, rng } = p;
+  gradient(p, hexes(["#0a0204", "#160406", "#240806", "#3a0e06"]));
+  // Ash clouds.
+  const ASH = hexes(["#2a1414", "#3a1a16"]);
+  for (let y = 0; y < h * 0.5; y++) for (let x = 0; x < w; x++) {
+    const v = 0.5 + 0.5 * Math.sin(x * 0.04 + y * 0.09) * Math.sin(x * 0.017 - y * 0.05);
+    if (v * (1 - y / (h * 0.5)) > 0.25 + dither(x, y) * 0.4) p.put(x, y, ASH[v > 0.7 ? 1 : 0]!);
+  }
+  stars(p, 400, hexes(["#ffb0a0"]), Math.round(h * 0.3));
+
+  if (p.wide) {
+    // The volcano, glowing at the top, lava running down.
+    const cx = Math.round(w * 0.84);
+    const peak = Math.round(h * 0.34);
+    const base = Math.round(h * 0.78);
+    const ROCK = hex("#160a08");
+    const LIT = hex("#3a160c");
+    const crater = 5;
+    for (let y = peak; y < h; y++) {
+      const half = crater + (y - peak) * 1.1;
+      for (let x = Math.round(cx - half); x <= cx + half; x++) p.put(x, y, x < cx - half + 2 || x > cx + half - 2 ? LIT : ROCK);
+    }
+    const LAVA = hexes(["#ff4f1f", "#ff8a2a", "#ffd166"]);
+    for (const dir of [-1, 1, -0.4]) {
+      let x = cx + dir * 2;
+      for (let y = peak; y < base + 10; y++) {
+        x += dir * 0.55 + Math.sin(y * 0.3) * 0.4;
+        p.put(Math.round(x), y, LAVA[(y >> 2) % 2]!);
+        p.put(Math.round(x) + 1, y, LAVA[0]!);
+      }
+    }
+    // The eruption: a glow over the crater and blobs thrown up.
+    const GLOW = hex("#5a1a0a");
+    for (let y = -26; y < 0; y++) for (let x = -20; x <= 20; x++) {
+      const d = Math.hypot(x, y * 1.3) / 24;
+      if (d < 1 && dither(cx + x, peak + y) < (1 - d) * 0.6) p.mix(cx + x, peak + y, GLOW, 0.8);
+    }
+    for (let i = 0; i < 26; i++) {
+      const a = -Math.PI / 2 + rand(rng, -0.7, 0.7);
+      const d = rand(rng, 3, 22);
+      const x = Math.round(cx + Math.cos(a) * d);
+      const y = Math.round(peak + Math.sin(a) * d * 1.2);
+      p.put(x, y, LAVA[rng.int(3)]!);
+      if (rng.next() < 0.4) p.put(x + 1, y, LAVA[1]!);
+    }
+  }
+
+  // Dark rock, then a river of lava along the bottom.
+  const riverTop = (x: number) => Math.round(h * 0.92 + Math.sin(x * 0.06) * 1.5 + Math.sin(x * 0.019) * 2);
+  for (let x = 0; x < w; x++) {
+    const top = riverTop(x);
+    for (let y = top - 6; y < top; y++) p.put(x, y, hex("#120606"));
+    for (let y = top; y < h; y++) {
+      const v = 0.5 + 0.5 * Math.sin(x * 0.13 + y * 0.5) * Math.sin(x * 0.05 - y * 0.2);
+      p.put(x, y, v > 0.75 ? hex("#ffd166") : v > 0.35 + dither(x, y) * 0.2 ? hex("#ff8a2a") : v > 0.15 ? hex("#e0401a") : hex("#4a1408"));
+    }
+  }
+}
+
+function sakura(p: Paint): void {
+  const { w, h, rng } = p;
+  gradient(p, hexes(["#120a24", "#1e0f34", "#2e1442", "#46184a"]));
+  stars(p, 160, hexes(["#ffffff", "#ffd8e8"]), Math.round(h * 0.5));
+  if (p.wide) {
+    // Mount Fuji, with the moon over it.
+    ball(p, Math.round(w * 0.9), Math.round(h * 0.18), Math.max(7, Math.round(Math.min(w, h) * 0.08)), hexes(["#e0c8d4", "#f5e8ee", "#fff8fb"]), 0.7);
+    const fx = Math.round(w * 0.8);
+    const peak = Math.round(h * 0.4);
+    const base = Math.round(h * 0.8);
+    const BODY = hex("#2a1a40");
+    const CAP = hex("#e8e0f0");
+    for (let y = peak; y < h; y++) {
+      const half = 6 + (y - peak) * 1.6 + ((y - peak) * (y - peak)) / (base - peak) * 0.6;
+      for (let x = Math.round(fx - half); x <= fx + half; x++) {
+        const capLine = peak + 10 + Math.round(Math.sin(x * 0.9) * 2);
+        p.put(x, y, y < capLine ? CAP : BODY);
+      }
+    }
+  }
+  // Still water at the bottom, with the moon's light on it.
+  const WATER = hexes(["#1a1036", "#22143e"]);
+  const shore = Math.round(h * 0.92);
+  for (let y = shore; y < h; y++) for (let x = 0; x < w; x++) p.put(x, y, WATER[(y + (x >> 3)) % 2]!);
+  for (let y = shore + 1; y < h; y += 2) {
+    const mx = Math.round(p.wide ? w * 0.9 : w * 0.5);
+    const len = 3 + rng.int(8);
+    for (let dx = -len; dx <= len; dx++) p.put(mx + dx + rng.int(3), y, hex("#5a3a6a"));
+  }
+  // Cherry branches reaching in from the top corners, heavy with blossom.
+  const BARK = hex("#1a0a12");
+  const BLOOM = hexes(["#e86a9a", "#ff8fb3", "#ffb8d0", "#ffe0ec"]);
+  const branch = (x: number, y: number, ang: number, len: number, depth: number): void => {
+    for (let d = 0; d < len; d++) {
+      x += Math.cos(ang);
+      y += Math.sin(ang);
+      const thick = Math.max(1, Math.round((depth + 1) * 0.8));
+      for (let k = 0; k < thick; k++) p.put(Math.round(x), Math.round(y) + k, BARK);
+      if (depth < 2 && d > 3 && d % 3 === 0 && rng.next() < 0.6) {
+        // A cluster of blossoms.
+        const r = 2 + rng.int(3);
+        for (let by = -r; by <= r; by++) for (let bx = -r; bx <= r; bx++) {
+          if (bx * bx + by * by > r * r || rng.next() < 0.25) continue;
+          p.put(Math.round(x) + bx, Math.round(y) + by, BLOOM[Math.min(3, Math.floor(rng.next() * 3 + (by < 0 ? 1 : 0)))]!);
+        }
+      }
+      if (depth > 0 && d > 4 && rng.next() < 0.08) branch(x, y, ang + rand(rng, -0.9, 0.9), len * 0.5, depth - 1);
+      ang += rand(rng, -0.12, 0.12);
+    }
+  };
+  const reach = Math.min(w, h) * (p.wide ? 0.4 : 0.55);
+  branch(-2, Math.round(h * 0.02), 0.35, reach, 3);
+  branch(w + 1, Math.round(h * 0.06), Math.PI - 0.4, reach * 0.85, 3);
+  // A few petals already drifting.
+  for (let i = 0; i < Math.round((w * h) / 900); i++) p.put(rng.int(w), rng.int(h), BLOOM[1 + rng.int(3)]!);
+}
+
+function terminal(p: Paint): void {
+  const { w, h, rng } = p;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) p.put(x, y, [0, 0, 0]);
+  // Columns of glyphs raining down: a bright head, fading green tail.
+  const TAIL = hexes(["#c8ffd8", "#3cff7a", "#22c45a", "#16903f", "#0d5a28", "#08381a"]);
+  for (let x = 1; x < w - 3; x += 5) {
+    let y = -rng.int(h);
+    while (y < h) {
+      const len = 4 + rng.int(14);
+      for (let k = 0; k < len; k++) {
+        const gy = y + (len - 1 - k) * 7;
+        const shade = TAIL[Math.min(TAIL.length - 1, k === 0 ? 0 : 1 + Math.floor((k / len) * (TAIL.length - 1)))]!;
+        // A 3 x 5 glyph made of random bits (always a few lit).
+        for (let gyy = 0; gyy < 5; gyy++) for (let gx = 0; gx < 3; gx++) if (rng.next() < 0.5 || (gyy === 2 && gx === 1)) p.put(x + gx, gy + gyy, shade);
+      }
+      y += len * 7 + 10 + rng.int(h);
+    }
+  }
+}
+
+/** A random number between a and b from the scene's own generator. */
+function rand(rng: Rng, a: number, b: number): number {
+  return a + rng.next() * (b - a);
+}
+
+const SCENES: Record<Theme, ((p: Paint) => void) | null> = { space, neon, vegas, ocean, haunted, jungle, arctic, desert, volcano, sakura, terminal, classic: null };
+
+/**
+ * The slow moving bits over the backdrop (their look and motion are in
+ * style.css): stars, bubbles, snow, embers, petals, fireflies, ghosts.
+ * `top` is how far down the screen they start; `secs` how long one lasts.
+ */
+const SPARKLES: Record<Theme, { count: number; top: number; secs?: [number, number]; sprite?: string }> = {
   space: { count: 14, top: 1 },
   neon: { count: 10, top: 0.6 },
   vegas: { count: 10, top: 0.45 },
   ocean: { count: 12, top: 1 },
-  haunted: { count: 10, top: 0.55 },
+  haunted: { count: 7, top: 0.9, secs: [10, 16], sprite: pixelSVG(GHOST, GHOST_PALETTE, 4) },
+  jungle: { count: 16, top: 1, secs: [3, 6] },
+  arctic: { count: 28, top: 0.9, secs: [6, 11] },
+  desert: { count: 8, top: 0.3 },
+  volcano: { count: 18, top: 1, secs: [4, 7] },
+  sakura: { count: 16, top: 0.8, secs: [7, 12] },
+  terminal: { count: 14, top: 1, secs: [1.5, 3] },
   classic: { count: 0, top: 0 },
 };
 
@@ -450,19 +837,27 @@ export function paintSpace(canvas: HTMLCanvasElement, twinkleLayer: HTMLElement)
           d[i + 2] = c[2];
           d[i + 3] = 255;
         },
+        mix(x, y, c, a) {
+          if (x < 0 || y < 0 || x >= w || y >= h) return;
+          const i = (y * w + x) * 4;
+          for (let k = 0; k < 3; k++) d[i + k] = d[i + k]! * (1 - a) + c[k]! * a;
+          d[i + 3] = 255;
+        },
       });
       ctx.putImageData(img, 0, 0);
     }
 
     // A few sparkles that move slowly (CSS, so reduced motion can stop them).
-    const { count, top } = SPARKLES[theme];
+    const { count, top, secs = [4, 8], sprite: art } = SPARKLES[theme];
     const tw: HTMLElement[] = [];
     for (let i = 0; i < count; i++) {
       const s = document.createElement("i");
       s.style.left = `${(rng.next() * 100).toFixed(2)}%`;
       s.style.top = `${(rng.next() * 100 * top).toFixed(2)}%`;
-      s.style.animationDelay = `${(rng.next() * -8).toFixed(2)}s`;
-      s.style.animationDuration = `${(4 + rng.next() * 4).toFixed(2)}s`;
+      const secsLong = secs[0] + rng.next() * (secs[1] - secs[0]);
+      s.style.animationDelay = `${(rng.next() * -secsLong).toFixed(2)}s`;
+      s.style.animationDuration = `${secsLong.toFixed(2)}s`;
+      if (art) s.innerHTML = art;
       tw.push(s);
     }
     twinkleLayer.replaceChildren(...tw);

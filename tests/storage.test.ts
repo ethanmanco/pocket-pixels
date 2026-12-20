@@ -42,8 +42,8 @@ describe("saved data", () => {
     expect(() => save(defaults(), broken)).not.toThrow();
   });
 
-  it("keeps any of the six themes, and starts new players on Neon", () => {
-    expect(THEMES).toHaveLength(6);
+  it("keeps any of the twelve themes, and starts new players on Neon", () => {
+    expect(THEMES).toHaveLength(12);
     expect(defaults().theme).toBe("neon");
     const s = memory();
     for (const theme of THEMES) {

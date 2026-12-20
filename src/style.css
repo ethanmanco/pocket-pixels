@@ -705,6 +705,42 @@ html[data-theme="haunted"] {
   --panel: #150f20; --panel-glass: #150f20e6; --frame: #5a5668; --frame-edge: #050307;
   --turn-bg: #1a1226; --link-bg: #221a30; --link-hover: #2f2442;
 }
+html[data-theme="jungle"] {
+  --bg: #04100c; --accent: #d4ff6a; --btn: #1f4a2c; --btn-edge: #06180c;
+  --fold: #a3306a; --call: #2b6fc0; --raise: #cf7f10; --go: #2f8c4e;
+  --panel: #0a2014; --panel-glass: #0a2014e6; --frame: #9c7a3c; --frame-edge: #0b0702;
+  --turn-bg: #0a2416; --link-bg: #123222; --link-hover: #1a4430;
+}
+html[data-theme="arctic"] {
+  --bg: #020814; --accent: #8affc8; --btn: #1c3c5e; --btn-edge: #06101e;
+  --fold: #a3306a; --call: #2b6fc0; --raise: #cf7f10; --go: #13906f;
+  --panel: #081a30; --panel-glass: #081a30e6; --frame: #a8d8f0; --frame-edge: #06121c;
+  --turn-bg: #0a1e36; --link-bg: #0f2846; --link-hover: #183658;
+}
+html[data-theme="desert"] {
+  --bg: #2a0a2a; --accent: #ffb347; --btn: #5a2a2a; --btn-edge: #1a0808;
+  --fold: #9a2a4a; --call: #2b5fc0; --raise: #d4731a; --go: #2f8c4e;
+  --panel: #2a1016; --panel-glass: #2a1016e6; --frame: #7a4a22; --frame-edge: #140a04;
+  --turn-bg: #3a1418; --link-bg: #3a1a20; --link-hover: #4e2228;
+}
+html[data-theme="volcano"] {
+  --bg: #0a0204; --accent: #ff8a2a; --btn: #3a2420; --btn-edge: #100604;
+  --fold: #a32a3a; --call: #2b5fc0; --raise: #d4600f; --go: #2f8c4e;
+  --panel: #1a0c0a; --panel-glass: #1a0c0ae6; --frame: #4a3a36; --frame-edge: #050202;
+  --turn-bg: #2a100a; --link-bg: #2a1612; --link-hover: #3a201a;
+}
+html[data-theme="sakura"] {
+  --bg: #120a24; --accent: #ff8fb3; --btn: #3a2458; --btn-edge: #100818;
+  --fold: #b0244a; --call: #4a4fb0; --raise: #cf7f10; --go: #13906f;
+  --panel: #1a1030; --panel-glass: #1a1030e6; --frame: #b0243c; --frame-edge: #12040a;
+  --turn-bg: #221640; --link-bg: #2a1a46; --link-hover: #3a2458;
+}
+html[data-theme="terminal"] {
+  --bg: #000000; --accent: #3cff7a; --btn: #0e3a1e; --btn-edge: #010a04;
+  --fold: #8c2f39; --call: #1f6f8c; --raise: #b8860b; --go: #13906f;
+  --panel: #020c06; --panel-glass: #020c06e6; --frame: #0a5a28; --frame-edge: #000000;
+  --turn-bg: #03140a; --link-bg: #062012; --link-hover: #0a2e1a;
+}
 /* The original look: green felt, wooden rail, plain dark background. */
 html[data-theme="classic"] {
   --bg: #0d1b2a; --accent: #ffd166; --btn: #26425e; --btn-edge: #0a1622;
@@ -721,6 +757,56 @@ html[data-theme="ocean"] .twinkles i {
   animation-name: bubble;
 }
 @keyframes bubble { 0% { opacity: 0; translate: 0 0; } 15% { opacity: 0.6; } 100% { opacity: 0; translate: 6px -90px; } }
+/* Snow drifting down. */
+html[data-theme="arctic"] .twinkles i { background: #fff; box-shadow: none; animation-name: snow; animation-timing-function: linear; }
+@keyframes snow { 0% { opacity: 0; translate: 0 -10px; } 10% { opacity: 0.9; } 90% { opacity: 0.9; } 100% { opacity: 0; translate: 18px 170px; } }
+/* Embers rising off the lava. */
+html[data-theme="volcano"] .twinkles i { background: #ffb347; box-shadow: none; animation-name: ember; animation-timing-function: linear; }
+@keyframes ember { 0% { opacity: 0; translate: 0 0; } 15% { opacity: 0.9; } 50% { translate: 8px -70px; } 100% { opacity: 0; translate: -4px -150px; } }
+/* Cherry petals falling. */
+html[data-theme="sakura"] .twinkles i {
+  width: 6px; height: 3px; background: #ffb8d0; box-shadow: 0 3px #e86a9a;
+  animation-name: petal; animation-timing-function: linear;
+}
+@keyframes petal { 0% { opacity: 0; translate: 0 0; rotate: 0deg; } 10% { opacity: 0.85; } 90% { opacity: 0.85; } 100% { opacity: 0; translate: 60px 180px; rotate: 300deg; } }
+/* Fireflies wandering and blinking. */
+html[data-theme="jungle"] .twinkles i { background: #d4ff6a; box-shadow: 3px 0 #d4ff6a40, -3px 0 #d4ff6a40, 0 3px #d4ff6a40, 0 -3px #d4ff6a40; animation-name: firefly; }
+@keyframes firefly { 0%, 100% { opacity: 0; translate: 0 0; } 30% { opacity: 0.9; translate: 12px -9px; } 55% { opacity: 0.2; translate: 21px 3px; } 75% { opacity: 0.9; translate: 6px 12px; } }
+/* Green glyphs flickering. */
+html[data-theme="terminal"] .twinkles i { width: 6px; height: 9px; background: #3cff7a; box-shadow: none; animation-name: flicker; animation-timing-function: steps(1, end); }
+@keyframes flicker { 0%, 100% { opacity: 0; } 20% { opacity: 0.8; } 45% { opacity: 0.3; } 60% { opacity: 0.9; } 80% { opacity: 0; } }
+/* Ghosts drifting across, fading in and out. */
+html[data-theme="haunted"] .twinkles i { width: auto; height: auto; background: none; box-shadow: none; animation-name: ghost; }
+html[data-theme="haunted"] .twinkles i svg { display: block; width: 36px; height: 40px; }
+@keyframes ghost {
+  0% { opacity: 0; translate: 0 0; }
+  20% { opacity: 0.45; translate: 24px -10px; }
+  50% { opacity: 0.55; translate: 60px 6px; }
+  80% { opacity: 0.4; translate: 96px -8px; }
+  100% { opacity: 0; translate: 120px 0; }
+}
+/*
+ * Things living on the felt itself, under everything on the table (only
+ * Haunted has any so far: ghosts drifting across).
+ */
+.felt { isolation: isolate; }
+.felt-life { position: absolute; inset: 9%; z-index: -1; pointer-events: none; overflow: hidden; display: none; }
+html[data-theme="haunted"] .felt-life { display: block; }
+.felt-life i { position: absolute; opacity: 0; animation: felt-ghost 14s ease-in-out infinite; }
+.felt-life svg { display: block; width: 36px; height: 40px; }
+.felt-life i:nth-child(1) { left: -10%; top: 22%; }
+.felt-life i:nth-child(2) { left: 30%; top: 55%; animation-delay: -6s; animation-duration: 17s; }
+.felt-life i:nth-child(3) { left: 60%; top: 8%; animation-delay: -11s; animation-duration: 12s; scale: -1 1; }
+@keyframes felt-ghost {
+  0% { opacity: 0; translate: 0 0; }
+  25% { opacity: 0.22; translate: 30px -12px; }
+  50% { opacity: 0.3; translate: 70px 6px; }
+  75% { opacity: 0.18; translate: 110px -10px; }
+  100% { opacity: 0; translate: 150px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .felt-life i { animation: none; opacity: 0.18; }
+}
 /* Theme picker in the menu. */
 .theme-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .theme-pick {

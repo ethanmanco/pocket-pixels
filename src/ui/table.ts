@@ -18,8 +18,12 @@ interface Look {
   colors: [string, string, string, string, string, string, string];
   /** Faint dots printed on the felt, and how sparse they are (art pixels per dot). */
   dots?: { colors: string[]; every: number; size?: number };
-  /** Faint lines across the felt, this many art pixels apart. */
-  grid?: { color: string; every: number };
+  /** Faint lines across the felt, this many art pixels apart (rows only: scanlines). */
+  grid?: { color: string; every: number; rowsOnly?: boolean };
+  /** Marks across the rail at even steps: bamboo joints, planks. */
+  notches?: { color: string; every: number };
+  /** Cobwebs in the felt's corners. */
+  webs?: string;
 }
 
 const LOOKS: Record<Theme, Look> = {
@@ -42,6 +46,33 @@ const LOOKS: Record<Theme, Look> = {
   haunted: {
     colors: ["#050307", "#8c8a9e", "#4a4658", "#050307", "#1a1124", "#21152e", "#281a38"],
     dots: { colors: ["#3a2a4e", "#33264a"], every: 110 },
+    webs: "#4a3e5e",
+  },
+  jungle: {
+    colors: ["#0b0702", "#d9b56a", "#9c7a3c", "#0b0702", "#0f3a22", "#124528", "#155030"],
+    dots: { colors: ["#1c5c36", "#1a5632"], every: 60 },
+    notches: { color: "#5a4220", every: 10 },
+  },
+  arctic: {
+    colors: ["#06121c", "#ffffff", "#a8d8f0", "#06121c", "#0f3550", "#124062", "#164a72"],
+    dots: { colors: ["#2a6a94", "#3a7aa4"], every: 90 },
+  },
+  desert: {
+    colors: ["#140a04", "#c08850", "#7a4a22", "#140a04", "#5a2a14", "#6a3218", "#7a3a1c"],
+    dots: { colors: ["#86452a", "#8c4a2c"], every: 70 },
+    notches: { color: "#4e2c12", every: 14 },
+  },
+  volcano: {
+    colors: ["#050202", "#6a5a56", "#2e2626", "#050202", "#1a0d0a", "#221210", "#2a1612"],
+    dots: { colors: ["#5a1e0a", "#7a2a0c", "#9a3a10"], every: 55 },
+  },
+  sakura: {
+    colors: ["#12040a", "#ff8fa3", "#b0243c", "#12040a", "#1a1838", "#1e1c44", "#23204e"],
+    dots: { colors: ["#4a3a6e", "#6a3a6a"], every: 100 },
+  },
+  terminal: {
+    colors: ["#000000", "#3cff7a", "#0a5a28", "#000000", "#020c06", "#031208", "#04180b"],
+    grid: { color: "#06200f", every: 3, rowsOnly: true },
   },
   classic: {
     colors: ["#140b05", "#6b4226", "#4a2c1a", "#140b05", "#145238", "#18603f", "#1b6e4b"],
@@ -111,7 +142,7 @@ export function tableSVG(width: number, height: number, look: Look = LOOKS[theme
       const inset = rowInset(y - felt, fh, fr);
       body += `<rect x="${felt + inset}" y="${y}" width="${w - (felt + inset) * 2}" height="1" fill="${color}"/>`;
     }
-    for (const x of mirrored(w)) {
+    for (const x of look.grid.rowsOnly ? [] : mirrored(w)) {
       // One run per column: where it starts and ends on the felt.
       let y0 = felt;
       while (y0 < h - felt && !onFelt(x, y0)) y0++;
@@ -119,6 +150,56 @@ export function tableSVG(width: number, height: number, look: Look = LOOKS[theme
       while (y1 > y0 && !onFelt(x, y1)) y1--;
       if (y1 > y0) body += `<rect x="${x}" y="${y0}" width="1" height="${y1 - y0 + 1}" fill="${color}"/>`;
     }
+  }
+
+  if (look.webs) {
+    // A web in each felt corner: threads fanning out from the corner, joined by rings.
+    const color = look.webs;
+    const len = Math.max(8, Math.round(Math.min(fr * 1.8, Math.min(w, h) * 0.22)));
+    const cx = felt + 2;
+    const cy = felt + 2;
+    const pts: [number, number][] = [];
+    const threads = 5;
+    const ends: [number, number][] = [];
+    for (let k = 0; k < threads; k++) {
+      const a = (k / (threads - 1)) * (Math.PI / 2);
+      ends.push([Math.cos(a), Math.sin(a)]);
+      for (let d = 0; d < len; d++) pts.push([cx + Math.round(Math.cos(a) * d), cy + Math.round(Math.sin(a) * d)]);
+    }
+    for (const ring of [0.3, 0.55, 0.8]) {
+      for (let k = 0; k + 1 < threads; k++) {
+        const [ax, ay] = ends[k]!;
+        const [bx, by] = ends[k + 1]!;
+        // Sagging a little toward the corner, like a real web.
+        const r = len * ring;
+        for (let t = 0; t <= 1; t += 1 / (r * 0.9)) {
+          const sag = 1 - 0.12 * Math.sin(Math.PI * t);
+          pts.push([cx + Math.round((ax + (bx - ax) * t) * r * sag), cy + Math.round((ay + (by - ay) * t) * r * sag)]);
+        }
+      }
+    }
+    const seen = new Set<string>();
+    for (const [x, y] of pts) {
+      for (const [px, py] of [[x, y], [w - 1 - x, y], [x, h - 1 - y], [w - 1 - x, h - 1 - y]] as const) {
+        const key = `${px},${py}`;
+        if (seen.has(key) || !onFelt(px, py)) continue;
+        seen.add(key);
+        body += `<rect x="${px}" y="${py}" width="1" height="1" fill="${color}"/>`;
+      }
+    }
+  }
+
+  if (look.notches) {
+    // Across the rail (between its outlines), on the straight parts, mirrored
+    // from the middle so both sides match.
+    const { color, every } = look.notches;
+    const marks = (size: number): number[] => {
+      const out: number[] = [];
+      for (let x = Math.floor((size - every) / 2); x >= radius; x -= every) out.push(x, size - 1 - x);
+      return out;
+    };
+    for (const x of marks(w)) body += `<rect x="${x}" y="1" width="1" height="3" fill="${color}"/><rect x="${x}" y="${h - 4}" width="1" height="3" fill="${color}"/>`;
+    for (const y of marks(h)) body += `<rect x="1" y="${y}" width="3" height="1" fill="${color}"/><rect x="${w - 4}" y="${y}" width="3" height="1" fill="${color}"/>`;
   }
 
   if (look.dots) {
