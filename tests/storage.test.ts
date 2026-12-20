@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaults, load, save } from "../src/ui/storage";
+import { THEMES } from "../src/ui/themes";
 
 function memory() {
   const m = new Map<string, string>();
@@ -39,5 +40,17 @@ describe("saved data", () => {
     };
     expect(load(broken)).toEqual(defaults());
     expect(() => save(defaults(), broken)).not.toThrow();
+  });
+
+  it("keeps any of the six themes, and starts new players on Neon", () => {
+    expect(THEMES).toHaveLength(6);
+    expect(defaults().theme).toBe("neon");
+    const s = memory();
+    for (const theme of THEMES) {
+      s.setItem("pocket-pixels:v1", JSON.stringify({ theme }));
+      expect(load(s).theme).toBe(theme);
+    }
+    s.setItem("pocket-pixels:v1", JSON.stringify({ theme: "disco" }));
+    expect(load(s).theme).toBe("neon");
   });
 });
