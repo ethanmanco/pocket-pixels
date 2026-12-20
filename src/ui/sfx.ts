@@ -106,9 +106,25 @@ export const sfx = {
   fold(): void {
     tone(440, 0, 0.14, { type: "triangle", vol: 0.12, to: 180 });
   },
+  /** A bet or raise: chips, and a thruster zap. */
+  raise(): void {
+    sfx.chips();
+    tone(330, 0.02, 0.14, { type: "triangle", vol: 0.08, to: 990 });
+  },
   allIn(): void {
     tone(262, 0, 0.3, { vol: 0.08, to: 1046 });
     tone(392, 0.05, 0.3, { vol: 0.05, to: 1568 });
+    noise(0, 0.28, 0.14, 180);
+  },
+  /** A lucky hand at showdown: a longer, higher fanfare for rarer hands (tier 1 to 7). */
+  lucky(tier: number): void {
+    const scale = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760];
+    const notes = scale.slice(0, Math.min(scale.length, tier + 3));
+    notes.forEach((f, i) => tone(f, i * 0.07, 0.1, { vol: 0.07 }));
+    const end = notes.length * 0.07;
+    tone(notes.at(-1)! * 2, end, 0.35, { type: "triangle", vol: 0.08 });
+    for (let i = 0; i < tier; i++) tone(2093 + i * 180, end + 0.08 + i * 0.05, 0.05, { type: "triangle", vol: 0.035 });
+    if (tier >= 6) noise(end, 0.3, 0.1, 4000);
   },
   /** It's your turn. */
   turn(): void {

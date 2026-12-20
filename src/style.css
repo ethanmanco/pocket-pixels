@@ -491,6 +491,35 @@ svg { display: block; }
 
 /* ------------------------------------------------------------------ space backdrop */
 .space { position: fixed; inset: 0; width: 100vw; height: 100lvh; z-index: -2; image-rendering: pixelated; }
+/* Effects over the table (ui/effects.ts) and the lucky hand's name. */
+.fx { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 20; pointer-events: none; image-rendering: pixelated; }
+.fx-banner {
+  position: fixed; z-index: 21; pointer-events: none; transform: translate(-50%, -50%);
+  max-width: calc(100vw - 24px); padding: 8px 14px 6px; text-align: center; white-space: nowrap;
+  font-size: clamp(18px, 6vw, 34px); font-weight: 700; text-transform: uppercase; color: var(--fx, var(--gold));
+  background: #05050fd9; clip-path: var(--step);
+  text-shadow: 3px 3px 0 #000, 0 0 0 transparent;
+  box-shadow: inset 0 0 0 3px var(--fx, var(--gold));
+  animation: fx-banner 1.5s steps(1, end) both;
+}
+.fx-banner--trips { --fx: #ffd166; }
+.fx-banner--straight { --fx: #36e2ff; }
+.fx-banner--flush { --fx: #ff4fd8; }
+.fx-banner--fullHouse { --fx: #d9a8ff; }
+.fx-banner--quads { --fx: #f4f1de; }
+.fx-banner--straightFlush { --fx: #8ecae6; }
+.fx-banner--royal { --fx: #ffd166; font-size: clamp(20px, 7vw, 40px); animation-duration: 2.4s; }
+.fx-banner.is-still { animation: fx-fade 1.2s linear both; }
+@keyframes fx-banner {
+  0% { transform: translate(-50%, -50%) scale(0.4); opacity: 0; }
+  6% { transform: translate(-50%, -50%) scale(1.25); opacity: 1; }
+  12% { transform: translate(-50%, -50%) scale(0.92); }
+  18% { transform: translate(-50%, -50%) scale(1); }
+  88% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  94% { opacity: 0.5; }
+  100% { opacity: 0; }
+}
+@keyframes fx-fade { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
 .twinkles { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
 .twinkles i {
   position: absolute; width: 3px; height: 3px; background: #fff;

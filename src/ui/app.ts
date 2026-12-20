@@ -18,6 +18,7 @@ import { cardBackEl, cardEl, cardList, emptySlotEl } from "./cards";
 import { type SizeKey, sizeChoices, stepBet } from "./bet-sizes";
 import { chipsSVG, pileColumns, stackColumn } from "./chips";
 import { DOWNLOAD_ICON, initInstall } from "./install";
+import { Effects, LUCKY, luckyKind } from "./effects";
 import { chipScaleFor, fitTable } from "./layout";
 import { flipIn, slide } from "./motion";
 import { pixelSVG } from "./pixels";
@@ -26,7 +27,7 @@ import { LocalSource, OnlineSource, type Opponent, type TableSource, type Update
 import { type Saved, START_STACK, type Theme, defaults, emptyStats, load, save } from "./storage";
 import { paintSpace } from "./space";
 import { paintTable, setTableTheme } from "./table";
-import { devSeed, reducedMotion, sleep } from "./timing";
+import { devSeed, isFast, reducedMotion, sleep } from "./timing";
 
 export type { Opponent } from "./source";
 
@@ -79,6 +80,7 @@ export class TableApp {
   private sizing = false;
   /** Screen pixels per chip-art pixel, set with the table's scale. */
   private chipScale = 3;
+  private fx: Effects;
   private turnKey = "";
   private turnDeadline: number | null = null;
   private sentAction = false;
@@ -128,6 +130,7 @@ export class TableApp {
       mute: q('[data-ui="mute"]'), menuBtn: q('[data-ui="menu"]'), menu: q("dialog"),
     };
     paintTable(this.el.felt);
+    this.fx = new Effects(this.el.felt);
     initInstall(q<HTMLButtonElement>('[data-ui="install"]'));
     // The starfield behind everything.
     const space = document.createElement("canvas");
@@ -377,15 +380,29 @@ export class TableApp {
           await this.dealAnimation(e.seats);
           break;
         }
-        case "action":
+        case "action": {
+          // Folded cards vanish when the table redraws: note where they were first.
+          const folded = e.kind === "fold" ? this.seatNode(e.seat)?.querySelector(".seat-cards")?.getBoundingClientRect() : undefined;
           this.bets[e.seat] = e.amount;
           this.say(actionText(name(e.seat), e.seat === HUMAN, e.kind, e.amount, e.allIn));
+          const pushes = e.kind !== "fold" && e.kind !== "check";
           if (e.kind === "fold") sfx.fold();
           else if (e.kind === "check") sfx.check();
           else if (e.allIn) sfx.allIn();
+          else if (e.kind === "raise" || e.kind === "bet") sfx.raise();
           else sfx.chips();
           this.render();
+          if (!reducedMotion()) {
+            const seat = this.seatNode(e.seat)?.getBoundingClientRect();
+            const slot = e.seat === HUMAN ? this.el.myBet : this.seatNode(e.seat)?.closest(".spot")?.querySelector(".bet-slot");
+            if (folded && folded.width > 0) this.fx.fold(folded);
+            else if (seat && pushes && e.allIn) this.fx.allIn(seat, this.el.pot.getBoundingClientRect());
+            else if (seat && slot && (e.kind === "raise" || e.kind === "bet")) {
+              this.fx.raise(seat, slot.getBoundingClientRect(), e.amount * 2 >= this.totalPot());
+            }
+          }
           break;
+        }
         case "returned":
           this.bets[e.seat] = Math.max(0, (this.bets[e.seat] ?? 0) - e.amount);
           this.say(`${fmt(e.amount)} uncalled ${e.seat === HUMAN ? "comes back to you" : `goes back to ${name(e.seat)}`}.`);
@@ -412,7 +429,17 @@ export class TableApp {
           this.say(resultText(this.view, e.result));
           this.render();
           if (e.result.showdown) await this.flipShowdown();
-          await sleep(e.result.showdown ? 1000 : 450);
+          {
+            // A lucky hand shown at showdown gets its own scene before the pot moves.
+            let wait = e.result.showdown ? 1000 : 450;
+            const best = e.result.showdown ? e.result.pots[0]?.hand : null;
+            const kind = best ? luckyKind(best) : null;
+            if (best && kind && !isFast()) {
+              sfx.lucky(LUCKY[kind].tier);
+              wait = Math.max(wait, this.fx.lucky(kind, best.cards, this.el.board.getBoundingClientRect(), !reducedMotion()));
+            }
+            await sleep(wait);
+          }
           if ((e.result.won[HUMAN] ?? 0) > 0) sfx.win();
           else sfx.potSlide();
           await this.slideWinnings();

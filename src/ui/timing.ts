@@ -3,6 +3,11 @@
 
 const FAST = import.meta.env.DEV && new URLSearchParams(location.search).has("fast");
 
+/** Dev-only `?fast`: no pauses, animations or effects. */
+export function isFast(): boolean {
+  return FAST;
+}
+
 export function sleep(ms: number): Promise<void> {
   if (FAST) return Promise.resolve();
   return new Promise((r) => setTimeout(r, ms));

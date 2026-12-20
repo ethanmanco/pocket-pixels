@@ -73,3 +73,20 @@ describe("table size", () => {
     }
   });
 });
+
+describe("lucky hands", () => {
+  it("celebrates three of a kind and better, each its own way", async () => {
+    const { luckyKind } = await import("../src/ui/effects");
+    const { evaluateHand } = await import("../src/engine/evaluate");
+    const { parseCard } = await import("../src/engine/cards");
+    const kind = (codes: string) => luckyKind(evaluateHand(codes.split(" ").map((c) => parseCard(c)!)));
+    expect(kind("As Ad Kh Kc 2s")).toBeNull();
+    expect(kind("As Ad Ah Kc 2s")).toBe("trips");
+    expect(kind("9s Td Jh Qc Ks")).toBe("straight");
+    expect(kind("2h 7h 9h Jh Kh")).toBe("flush");
+    expect(kind("As Ad Ah Kc Ks")).toBe("fullHouse");
+    expect(kind("As Ad Ah Ac Ks")).toBe("quads");
+    expect(kind("9h Th Jh Qh Kh")).toBe("straightFlush");
+    expect(kind("Th Jh Qh Kh Ah")).toBe("royal");
+  });
+});

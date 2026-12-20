@@ -6,7 +6,7 @@ import { type Card, type Suit, cardLabel, rankFace } from "../engine/cards";
 import { pixelSVG } from "./pixels";
 
 // 9 x 9 suit shapes, drawn for this project.
-const SUIT_SHAPES: Record<Suit, string[]> = {
+export const SUIT_SHAPES: Record<Suit, string[]> = {
   s: [
     "....X....",
     "...XXX...",
