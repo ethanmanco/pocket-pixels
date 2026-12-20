@@ -385,7 +385,7 @@ export class Effects {
     const tops = cards.map((c) => this.box(c.rect).top);
     // A pair: both cards get a blinking frame, so the match stands out.
     const paired = kind === "rockets" || kind === "bigPair" || kind === "pair";
-    if (paired) cards.forEach((c, i) => this.cardFrame(c.rect, kind === "pair" ? PAIR_COLOR : "#ffd166", i * 0.1));
+    if (paired) cards.forEach((c, i) => this.cardFrame(c.rect, kind === "pair" ? PAIR_COLOR : "#ffd166", i * 0.15, 1.3));
     switch (kind) {
       case "rockets":
         // Pocket aces: two rockets lift off the cards.
@@ -475,7 +475,8 @@ export class Effects {
     const step = 0.14;
     order.forEach(({ f, i, s: at }, k) => {
       const c = frameColor(i);
-      this.cardFrame(f.rect, c, k * step);
+      // Each frame appears with its card; all of them leave together.
+      this.cardFrame(f.rect, c, k * step, order.length * step + 0.9);
       this.scene({ life: 0.5, delay: k * step, draw: (p) => this.cross(at.x, at.y, Math.round(2 + ease(p) * 6), c), end: () => this.burst(at, 16, [c, "#ffffff"], 60) });
     });
     if (spots.length > 1) {
@@ -522,35 +523,30 @@ export class Effects {
   }
 
   /**
-   * A thick pixel frame around a card that blinks a few times, then fades:
-   * drawn on the effects layer, so nothing on the card can clip it.
+   * A thin pixel frame just outside a card: it fades in at `from` seconds,
+   * holds, and fades out ending at `until`, so a set of frames leaves as one.
+   * Drawn on the effects layer, so nothing on the card can clip it.
    */
-  private cardFrame(rect: DOMRect, color: string, delay: number): void {
+  private cardFrame(rect: DOMRect, color: string, from: number, until: number): void {
     const b = this.box(rect);
-    const x0 = Math.floor(b.left) - 2;
-    const y0 = Math.floor(b.top) - 2;
-    const x1 = Math.ceil(b.right) + 1;
-    const y1 = Math.ceil(b.bottom) + 1;
+    const x0 = Math.floor(b.left) - 1;
+    const y0 = Math.floor(b.top) - 1;
+    const x1 = Math.ceil(b.right);
+    const y1 = Math.ceil(b.bottom);
+    const life = Math.max(0.3, until - from);
     this.scene({
-      life: 1.2,
-      delay,
+      life,
+      delay: from,
       draw: (p) => {
-        // Three blinks, then hold and fade out.
-        if (p < 0.5 && Math.floor(p * 12) % 2 === 1) return;
+        const t = p * life;
         const ctx = this.ctx!;
-        ctx.globalAlpha = p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3;
+        ctx.globalAlpha = Math.min(1, t / 0.12, (life - t) / 0.3);
         ctx.fillStyle = color;
-        const w = x1 - x0 + 1;
-        const h = y1 - y0 + 1;
-        // Two pixels thick, with stepped corners like everything else.
-        ctx.fillRect(x0 + 2, y0, w - 4, 2);
-        ctx.fillRect(x0 + 2, y1 - 1, w - 4, 2);
-        ctx.fillRect(x0, y0 + 2, 2, h - 4);
-        ctx.fillRect(x1 - 1, y0 + 2, 2, h - 4);
-        ctx.fillRect(x0 + 1, y0 + 1, 2, 2);
-        ctx.fillRect(x1 - 2, y0 + 1, 2, 2);
-        ctx.fillRect(x0 + 1, y1 - 2, 2, 2);
-        ctx.fillRect(x1 - 2, y1 - 2, 2, 2);
+        // One pixel thick, corners left open so it steps like the cards do.
+        ctx.fillRect(x0 + 1, y0, x1 - x0 - 1, 1);
+        ctx.fillRect(x0 + 1, y1, x1 - x0 - 1, 1);
+        ctx.fillRect(x0, y0 + 1, 1, y1 - y0 - 1);
+        ctx.fillRect(x1, y0 + 1, 1, y1 - y0 - 1);
         ctx.globalAlpha = 1;
       },
     });
@@ -581,7 +577,7 @@ export class Effects {
       el.classList.remove("fx-lit");
       void el.offsetWidth;
       el.classList.add("fx-lit");
-      setTimeout(() => el.classList.remove("fx-lit"), 1300);
+      setTimeout(() => el.classList.remove("fx-lit"), 1500);
     }
   }
 
