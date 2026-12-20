@@ -1,7 +1,7 @@
 // The table drawn as pixel art: nested rounded rectangles rasterized into
 // rows of big pixels, so the corners step like an 8-bit sprite. One look per
 // theme (ui/themes.ts): rail and felt colors, a faint print on the felt
-// (stars, a grid, bubbles...), and small lights along the rail.
+// (stars, a grid, bubbles...). Rails are plain.
 
 import { Rng } from "../engine/rng";
 import { DEFAULT_THEME, type Theme } from "./themes";
@@ -20,15 +20,12 @@ interface Look {
   dots?: { colors: string[]; every: number; size?: number };
   /** Faint lines across the felt, this many art pixels apart. */
   grid?: { color: string; every: number };
-  /** Lights along the rail, this far apart (the space station's running lights; other rails are plain). */
-  lights?: { colors: string[]; every: number };
 }
 
 const LOOKS: Record<Theme, Look> = {
   space: {
     colors: ["#04030c", "#8a8fd8", "#3d3a7a", "#04030c", "#0e1638", "#131e4a", "#17275c"],
     dots: { colors: ["#2a3a78", "#33478c", "#4a5fa8"], every: 70 },
-    lights: { colors: ["#36e2ff", "#ffd166", "#ff6b9d"], every: 9 },
   },
   neon: {
     colors: ["#0a0014", "#ff8be8", "#c2189a", "#0a0014", "#1c0b3a", "#24104a", "#2c1458"],
@@ -139,19 +136,6 @@ export function tableSVG(width: number, height: number, look: Look = LOOKS[theme
     }
   }
 
-  if (look.lights) {
-    // Lights along the straight parts of the rail.
-    const { colors, every } = look.lights;
-    let n = 0;
-    for (let x = radius + 2; x < w - radius - 2; x += every) {
-      const c = colors[n++ % colors.length];
-      body += `<rect x="${x}" y="2" width="1" height="1" fill="${c}"/><rect x="${x}" y="${h - 3}" width="1" height="1" fill="${c}"/>`;
-    }
-    for (let y = radius + 2; y < h - radius - 2; y += every) {
-      const c = colors[n++ % colors.length];
-      body += `<rect x="2" y="${y}" width="1" height="1" fill="${c}"/><rect x="${w - 3}" y="${y}" width="1" height="1" fill="${c}"/>`;
-    }
-  }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w * PX}" height="${h * PX}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges">${body}</svg>`;
 }
 
