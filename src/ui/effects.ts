@@ -377,11 +377,17 @@ export class Effects {
   start(kind: StartKind, hole: readonly Card[], text: string, motion: boolean): void {
     const cards = this.cardsOnTable(hole);
     if (!cards.length) return;
-    this.tag(text, cards.map((c) => c.rect), kind === "rockets" || kind === "bigSlick" ? "#ffd166" : PAIR_COLOR, motion);
-    if (!motion) return;
+    // With motion the effect says it all (your hand's name is under your cards);
+    // without, a short label does.
+    if (!motion) return this.tag(text, cards.map((c) => c.rect), kind === "rockets" || kind === "bigSlick" ? "#ffd166" : PAIR_COLOR, false);
     this.lift(cards.map((c) => c.el));
     const spots = cards.map((c) => this.center(c.rect));
     const tops = cards.map((c) => this.box(c.rect).top);
+    // A pair: lightning jumps between the two cards.
+    if ((kind === "rockets" || kind === "bigPair" || kind === "pair") && spots.length === 2) {
+      this.lightning(spots[0]!, spots[1]!, kind === "pair" ? PAIR_COLOR : "#ffd166", 0);
+      if (kind === "pair") return;
+    }
     switch (kind) {
       case "rockets":
         // Pocket aces: two rockets lift off the cards.
@@ -436,18 +442,18 @@ export class Effects {
         break;
       }
       default:
-        // A pair or two high cards: a twinkle on each card.
-        spots.forEach((s, i) => {
-          const at = kind === "highCards" ? { x: this.box(cards[i]!.rect).left + 4, y: tops[i]! + 4 } : s;
-          const color = kind === "highCards" ? "#ffd166" : PAIR_COLOR;
-          this.scene({ life: 0.45, delay: i * 0.15, draw: (p) => this.cross(at.x, at.y, Math.round(2 + ease(p) * 4), color), end: () => this.burst(at, 10, [color, "#ffffff"], 45) });
+        // Two high cards: a glint in each card's corner.
+        spots.forEach((_, i) => {
+          const at = { x: this.box(cards[i]!.rect).left + 4, y: tops[i]! + 4 };
+          this.scene({ life: 0.45, delay: i * 0.15, draw: (p) => this.cross(at.x, at.y, Math.round(2 + ease(p) * 4), "#ffd166"), end: () => this.burst(at, 10, ["#ffd166", "#ffffff"], 45) });
         });
     }
   }
 
   /**
-   * You just made a hand: the cards that make it light up one after another,
-   * linked by a spark, with a touch for the kind of hand and its name.
+   * You just made a hand: lightning jumps between the cards that make it, so
+   * you can see the match (each pair, set or run gets its own bolts), with a
+   * touch for the kind of hand.
    */
   made(category: number, cards: readonly Card[], hole: readonly Card[], text: string, motion: boolean): void {
     const found = this.cardsOnTable(cards);
@@ -455,36 +461,30 @@ export class Effects {
     if (!found.length || !yours.length) return;
     const royal = /royal/i.test(text);
     const color = category === 1 ? PAIR_COLOR : category === 2 ? TWO_PAIR_COLOR : royal ? "#ffd166" : MADE_COLOR[category] ?? PAIR_COLOR;
-    this.tag(text, yours.map((c) => c.rect), color, motion);
-    if (!motion) return;
+    if (!motion) return this.tag(text, yours.map((c) => c.rect), color, false);
     this.lift(found.map((c) => c.el));
-    // Left to right, so the link reads across the table.
-    const spots = found.map((c) => this.center(c.rect)).sort((a, b) => a.y - b.y || a.x - b.x);
-    const step = 0.12;
-    spots.forEach((s, i) => {
-      this.scene({ life: 0.4, delay: i * step, draw: (p) => this.cross(s.x, s.y, Math.round(1 + ease(p) * 4), color), end: () => this.burst(s, 8, [color, "#ffffff"], 40) });
+    const at = found.map((f, i) => ({ card: cards[i]!, spot: this.center(f.rect) }));
+    // Which cards to link: matching ranks to each other (pairs, sets, two
+    // pair, full house), or all five in a run (straight, flush).
+    const byRank = category === 1 || category === 2 || category === 3 || category === FULL_HOUSE || category === FOUR_OF_A_KIND;
+    const groups: Point[][] = byRank
+      ? [...new Set(at.map((c) => c.card.rank))].map((r) => at.filter((c) => c.card.rank === r).map((c) => c.spot))
+      : [(category === FLUSH ? [...at].sort((x, y) => x.spot.x - y.spot.x) : [...at].sort((x, y) => x.card.rank - y.card.rank)).map((c) => c.spot)];
+    const colors = category === 2 ? [PAIR_COLOR, TWO_PAIR_COLOR] : category === FULL_HOUSE ? [color, "#ffd166"] : [color];
+    const rainbow = category === STRAIGHT || category === STRAIGHT_FLUSH;
+    let n = 0;
+    groups.forEach((g, gi) => {
+      for (let i = 0; i + 1 < g.length; i++) {
+        const c = rainbow ? RAINBOW[n % RAINBOW.length]! : colors[gi % colors.length]!;
+        this.lightning(g[i]!, g[i + 1]!, c, n++ * 0.09);
+      }
     });
-    if (spots.length > 1) {
-      const rainbow = category === STRAIGHT || category === STRAIGHT_FLUSH;
-      this.scene({
-        life: step * (spots.length - 1) + 0.05,
-        draw: (p) => {
-          const along = p * (spots.length - 1);
-          const i = Math.min(spots.length - 2, Math.floor(along));
-          const t = along - i;
-          const a = spots[i]!;
-          const b = spots[i + 1]!;
-          const head = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
-          for (let k = 0; k < 2; k++) {
-            this.spark({ ...head, vx: rand(-5, 5), vy: rand(-5, 5), life: rand(0.25, 0.5), color: rainbow ? RAINBOW[Math.floor(p * RAINBOW.length) % RAINBOW.length]! : color });
-          }
-        },
-      });
-    }
+    const spots = at.map((c) => c.spot);
+    const step = 0.09;
     const box = this.box(found.map((c) => c.rect).reduce((u, r) => new DOMRect(
       Math.min(u.left, r.left), Math.min(u.top, r.top), Math.max(u.right, r.right) - Math.min(u.left, r.left), Math.max(u.bottom, r.bottom) - Math.min(u.top, r.top))));
     const mid = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 };
-    const after = spots.length * step;
+    const after = n * step + 0.2;
     if (category === FLUSH) {
       const suit = cards[0]!.suit;
       found.forEach((c, i) => {
@@ -503,6 +503,77 @@ export class Effects {
         this.spark({ ...mid, vx: Math.cos(a) * 25, vy: Math.sin(a) * 25, accel: 3, trail: 0.08, life: rand(0.4, 0.7), color: pick(royal ? GOLD : WARP), delay: after });
       }
     }
+  }
+
+  /**
+   * A flickering bolt of lightning from a to b: a jagged path, redrawn every
+   * few frames so it crackles, with a white core, a colored glow and sparks
+   * where it lands.
+   */
+  private lightning(a: Point, b: Point, color: string, delay: number): void {
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len < 2) return;
+    let path: Point[] = [];
+    let shape = -1;
+    const jag = () => {
+      let pts = [a, b];
+      let spread = Math.max(2, Math.min(len * 0.14, 9));
+      for (let pass = 0; pass < 4; pass++) {
+        const next: Point[] = [pts[0]!];
+        for (let i = 0; i + 1 < pts.length; i++) {
+          const p = pts[i]!;
+          const q = pts[i + 1]!;
+          // Push the midpoint sideways (across the line) by a random amount.
+          const nx = -(q.y - p.y) / len;
+          const ny = (q.x - p.x) / len;
+          const off = rand(-spread, spread);
+          next.push({ x: (p.x + q.x) / 2 + nx * off, y: (p.y + q.y) / 2 + ny * off }, q);
+        }
+        pts = next;
+        spread /= 2;
+      }
+      return pts;
+    };
+    this.scene({
+      life: 0.8,
+      delay,
+      draw: (p) => {
+        // A new shape about every 70 ms, and a few dark beats so it flickers.
+        const beat = Math.floor(p * 11);
+        if (beat !== shape) {
+          shape = beat;
+          path = jag();
+          if (beat === 0) [a, b].forEach((e) => this.burst(e, 8, [color, "#ffffff"], 45));
+        }
+        if (beat === 3 || beat === 7 || beat >= 10) return;
+        const fade = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4;
+        for (let i = 0; i + 1 < path.length; i++) this.segment(path[i]!, path[i + 1]!, 4, color, fade * 0.3);
+        for (let i = 0; i + 1 < path.length; i++) this.segment(path[i]!, path[i + 1]!, 2, color, fade);
+        for (let i = 0; i + 1 < path.length; i++) this.segment(path[i]!, path[i + 1]!, 1, "#ffffff", fade);
+        // A stray fork now and then.
+        if (beat % 2 === 0 && path.length > 4) {
+          const from = path[2 + Math.floor(Math.random() * (path.length - 4))]!;
+          const ang = Math.atan2(b.y - a.y, b.x - a.x) + rand(-1.2, 1.2);
+          const to = { x: from.x + Math.cos(ang) * len * 0.2, y: from.y + Math.sin(ang) * len * 0.2 };
+          this.segment(from, to, 2, color, fade * 0.8);
+        }
+      },
+      end: () => this.burst(b, 6, [color, "#ffffff"], 35),
+    });
+  }
+
+  /** A straight run of square pixels from p to q. */
+  private segment(p: Point, q: Point, size: number, color: string, alpha: number): void {
+    const ctx = this.ctx!;
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.fillStyle = color;
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(q.x - p.x), Math.abs(q.y - p.y))));
+    const h = Math.floor(size / 2);
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      ctx.fillRect(Math.round(p.x + (q.x - p.x) * t) - h, Math.round(p.y + (q.y - p.y) * t) - h, size, size);
+    }
+    ctx.globalAlpha = 1;
   }
 
   /** A small label over your cards. */

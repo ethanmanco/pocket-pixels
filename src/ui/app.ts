@@ -476,6 +476,7 @@ export class TableApp {
     if (!start) return;
     if (start.kind === "rockets" || start.kind === "bigPair" || start.kind === "pair") this.madeShown = 1;
     sfx.goodStart(start.kind === "rockets");
+    if (start.kind === "rockets" || start.kind === "bigPair" || start.kind === "pair") sfx.zap();
     this.fx.start(start.kind, me.hole, start.text, !reducedMotion());
   }
 

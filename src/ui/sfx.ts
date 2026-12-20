@@ -236,8 +236,16 @@ export const sfx = {
     tone(1319, rockets ? 0.3 : 0, 0.06, { type: "triangle", vol: 0.06 });
     tone(1760, rockets ? 0.37 : 0.07, 0.1, { type: "triangle", vol: 0.06 });
   },
+  /** Lightning between matching cards: a short electric crackle. */
+  zap(): void {
+    noise(0, 0.05, 0.07, 3000);
+    noise(0.07, 0.04, 0.05, 3000);
+    noise(0.15, 0.06, 0.04, 2500);
+    tone(1400, 0, 0.12, { type: "square", vol: 0.025, to: 220 });
+  },
   /** You made a hand: a short rising chime, higher for better hands (category 1 to 8). */
   made(category: number): void {
+    this.zap();
     const base = 523 * 2 ** (category / 12);
     [1, 1.25, 1.5].forEach((m, i) => tone(base * m, i * 0.06, 0.08, { vol: 0.05 }));
     tone(base * 2, 0.18, 0.18, { type: "triangle", vol: 0.06 });
