@@ -40,6 +40,7 @@ const ICONS = {
   soundOn: ["....X.....", "...XX..X..", "XXXXX...X.", "XXXXX.X.X.", "XXXXX.X.X.", "XXXXX...X.", "...XX..X..", "....X....."],
   soundOff: ["....X.....", "...XX.....", "XXXXX.X.X.", "XXXXX..X..", "XXXXX.X.X.", "XXXXX.....", "...XX.....", "....X....."],
   menu: ["XXXXXXXXX", "XXXXXXXXX", ".........", "XXXXXXXXX", "XXXXXXXXX", ".........", "XXXXXXXXX", "XXXXXXXXX"],
+  close: ["XX....XX", "XXX..XXX", ".XXXXXX.", "..XXXX..", "..XXXX..", ".XXXXXX.", "XXX..XXX", "XX....XX"],
   star: ["....X....", "....X....", "...XXX...", "XXXXXXXXX", ".XXXXXXX.", "..XXXXX..", ".XXX.XXX.", ".XX...XX."],
 };
 const icon = (rows: string[]) => pixelSVG(rows, { X: "currentColor" }, 3, "icon");
@@ -82,6 +83,9 @@ export class TableApp {
   /** Screen pixels per chip-art pixel, set with the table's scale. */
   private chipScale = 3;
   private fx: Effects;
+  /** The menu row left open (one at a time), kept while the page is open. Null until the menu first opens. */
+  private menuGroup: string | null = null;
+  private menuWired = false;
   /** The best hand you've been shown this hand (engine hand category), so each is shown once. */
   private madeShown = 0;
   private turnKey = "";
@@ -645,6 +649,8 @@ export class TableApp {
   }
 
   private openMenu(): void {
+    // First time: online, the table row starts open (that's where breaks and inviting are).
+    if (this.menuGroup === null) this.menuGroup = this.online ? "table" : "";
     this.renderMenu();
     if (!this.el.menu.open) this.el.menu.showModal();
   }
@@ -672,46 +678,85 @@ export class TableApp {
     this.render();
   }
 
-  private renderMenu(confirmReset = false): void {
-    const m = this.el.menu;
+  /** One row of the menu that opens and closes. Only one is open at a time. */
+  private group(key: string, title: string, peek: string, body: string): string {
+    return `
+      <details class="menu-group" name="menu" data-group="${key}"${this.menuGroup === key ? " open" : ""}>
+        <summary><span class="menu-group-title" id="g-${key}">${title}</span><span class="menu-peek" data-live="peek-${key}">${peek}</span></summary>
+        <div class="menu-group-body">${body}</div>
+      </details>`;
+  }
+
+  /** Every row of the menu, in order. Also used to refresh the live parts. */
+  private menuGroups(confirmReset = false): string {
     const local = this.local;
     const online = this.online;
+    const st = this.saved.stats;
+    const level = online ? this.room?.level ?? "regular" : this.saved.level;
+    const seated = (this.room?.seats ?? []).filter((s) => s.kind !== "open").length;
+    const mine = this.room?.seats[HUMAN];
+    const tablePeek = !online ? "" : this.room?.paused ? "Paused" : mine?.away ? "On a break" : `${seated} seated`;
+    return [
+      this.group("table", online ? `Table ${online.code}` : "Play with friends", tablePeek, this.tableSection()),
+      local ? this.group("size", "Players", String(local.seats), `
+        <section class="menu-section" data-live="size">
+          <div class="seg" role="radiogroup" aria-labelledby="g-size">
+            ${[2, 3, 4, 5].map((n) => `<button class="btn btn--small" role="radio" aria-checked="${n === local.seats}" data-m="size" data-n="${n}">${n}</button>`).join("")}
+          </div>
+          <p class="menu-note">${local.busy ? "Changes when this hand ends." : "You plus computer opponents."}</p>
+        </section>`) : "",
+      this.group("level", "Bots", LEVEL_NAMES[level], this.levelSection()),
+      this.group("profile", "Name and avatar", esc(this.saved.name || "You"), this.profileSection()),
+      this.group("stats", "Your stats", `${fmt(st.handsWon)} of ${fmt(st.handsPlayed)} won`, this.statsSection(confirmReset)),
+    ].join("");
+  }
+
+  private renderMenu(confirmReset = false): void {
+    const m = this.el.menu;
+    const online = this.online;
+    const local = this.local;
 
     m.innerHTML = `
-      <h2 id="menu-title" class="menu-title">Menu</h2>
-      <section class="menu-section">
-        <h3>Sound</h3>
-        <button class="btn btn--small toggle" data-m="sound" aria-pressed="${!isMuted()}">${isMuted() ? "Off" : "On"}</button>
-        <p class="menu-note">iPhone on silent? Turn sound off and on here (or with the speaker button) and it plays anyway.</p>
-      </section>
-      <section class="menu-section">
-        <h3 id="theme-label">Theme</h3>
-        <div class="seg" role="radiogroup" aria-labelledby="theme-label">
-          <button class="btn btn--small" role="radio" aria-checked="${this.saved.theme === "space"}" data-m="theme" data-theme="space">Space</button>
-          <button class="btn btn--small" role="radio" aria-checked="${this.saved.theme === "classic"}" data-m="theme" data-theme="classic">Classic</button>
-        </div>
-      </section>
-      ${this.profileSection()}
-      ${this.levelSection()}
-      ${this.tableSection()}
-      ${local ? `
-      <section class="menu-section">
-        <h3 id="size-label">Players at the table</h3>
-        <div class="seg" role="radiogroup" aria-labelledby="size-label">
-          ${[2, 3, 4, 5].map((n) => `<button class="btn btn--small" role="radio" aria-checked="${n === local.seats}" data-m="size" data-n="${n}">${n}</button>`).join("")}
-        </div>
-        <p class="menu-note">${local.busy ? "Changes when this hand ends." : "You plus computer opponents."}</p>
-      </section>` : ""}
-      ${this.statsSection()}
-      <div class="menu-actions">
-        <button class="btn btn--small" data-m="reset">${confirmReset ? "Tap again to reset" : "Reset stats"}</button>
-        <button class="btn btn--small btn--go" data-m="close">Close</button>
+      <div class="menu-head">
+        <h2 id="menu-title" class="menu-title">Menu</h2>
+        <button class="icon-btn menu-close" data-m="close" aria-label="Close menu">${icon(ICONS.close)}</button>
       </div>
+      <div class="menu-quick">
+        <div class="menu-quick-item">
+          <h3>Sound</h3>
+          <button class="btn btn--small toggle" data-m="sound" aria-pressed="${!isMuted()}">${isMuted() ? "Off" : "On"}</button>
+        </div>
+        <div class="menu-quick-item menu-quick-item--wide">
+          <h3 id="theme-label">Theme</h3>
+          <div class="seg" role="radiogroup" aria-labelledby="theme-label">
+            <button class="btn btn--small" role="radio" aria-checked="${this.saved.theme === "space"}" data-m="theme" data-theme="space">Space</button>
+            <button class="btn btn--small" role="radio" aria-checked="${this.saved.theme === "classic"}" data-m="theme" data-theme="classic">Classic</button>
+          </div>
+        </div>
+        <p class="menu-note">iPhone on silent? Turn sound off and on and it plays anyway.</p>
+      </div>
+      <div class="menu-groups">${this.menuGroups(confirmReset)}</div>
       <a class="rate" href="${REPO_URL}" target="_blank" rel="noopener">
         <span class="rate-star" aria-hidden="true">${icon(ICONS.star)}</span>
         <span>Enjoying it? Rate it with a star on GitHub</span>
       </a>
       <p class="menu-note">Play chips only. No real money.</p>`;
+    if (!this.menuWired) {
+      this.menuWired = true;
+      // Remember which row is open (toggle doesn't bubble, so listen while it travels down).
+      m.addEventListener("toggle", (e) => {
+        const d = e.target as HTMLDetailsElement;
+        if (!d.matches?.("details[data-group]")) return;
+        if (d.open) this.menuGroup = d.dataset.group!;
+        else if (this.menuGroup === d.dataset.group) this.menuGroup = "";
+      }, true);
+      // A tap outside the menu box closes it.
+      m.addEventListener("click", (e) => {
+        if (e.target !== m) return;
+        const r = m.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) m.close();
+      });
+    }
     this.wireProfile();
 
     m.querySelector<HTMLFormElement>('form[data-m="join"]')?.addEventListener("submit", (e) => {
@@ -809,7 +854,7 @@ export class TableApp {
     const m = this.el.menu;
     if (!m.open) return;
     const fresh = document.createElement("div");
-    fresh.innerHTML = this.levelSection() + this.tableSection() + this.statsSection();
+    fresh.innerHTML = this.menuGroups();
     for (const next of fresh.querySelectorAll<HTMLElement>("[data-live]")) {
       const cur = m.querySelector<HTMLElement>(`[data-live="${next.dataset.live}"]`);
       if (cur && cur.outerHTML !== next.outerHTML) cur.replaceWith(next);
@@ -822,7 +867,6 @@ export class TableApp {
     if (!online) {
       return `
       <section class="menu-section">
-        <h3>Play with friends</h3>
         <div class="menu-actions menu-actions--flat">
           <button class="btn btn--small btn--go" data-m="create">New table</button>
         </div>
@@ -854,7 +898,6 @@ export class TableApp {
       : `<li><span class="seat-list-tag">Nobody else yet. Invite a friend${host ? " or add a bot" : ""}.</span></li>`;
     return `
       <section class="menu-section" data-live="table">
-        <h3>Table ${online.code}</h3>
         <div class="menu-actions menu-actions--flat menu-actions--wrap">
           <button class="btn btn--small" data-m="invite">Invite friends</button>
           ${away
@@ -877,13 +920,12 @@ export class TableApp {
       </section>`;
   }
 
-  private statsSection(): string {
+  private statsSection(confirmReset = false): string {
     const st = this.saved.stats;
     const best = st.bestHand;
     const me = this.view.seats[HUMAN];
     return `
       <section class="menu-section" data-live="stats">
-        <h3>Your stats</h3>
         <dl class="stats">
           ${this.local && me ? `<dt>Chips</dt><dd>${fmt(me.stack)}</dd>` : ""}
           <dt>Hands played</dt><dd>${fmt(st.handsPlayed)}</dd>
@@ -896,6 +938,7 @@ export class TableApp {
         <div class="best-cards" role="group" aria-label="${best ? `Best hand cards: ${cardList(best.cards.map(parseCard))}` : ""}">${
           best ? best.cards.map((c) => cardEl(parseCard(c), "sm").outerHTML).join("") : ""
         }</div>
+        <div class="menu-actions menu-actions--flat"><button class="btn btn--small" data-m="reset">${confirmReset ? "Tap again to reset" : "Reset stats"}</button></div>
       </section>`;
   }
 
@@ -922,8 +965,7 @@ export class TableApp {
     const canSet = !online || !!this.room?.seats[HUMAN]?.host;
     return `
       <section class="menu-section" data-live="level">
-        <h3 id="level-label">Bots</h3>
-        <div class="seg" role="radiogroup" aria-labelledby="level-label">
+        <div class="seg" role="radiogroup" aria-labelledby="g-level">
           ${LEVELS.map((l) => `<button class="btn btn--small" role="radio" aria-checked="${l === current}" data-m="level" data-level="${l}" ${canSet ? "" : "disabled"}>${LEVEL_NAMES[l]}</button>`).join("")}
         </div>
         <p class="menu-note">${canSet ? "Changes how the bots play, never the cards you are dealt." : "The host picks how the bots play."}</p>
@@ -941,6 +983,8 @@ export class TableApp {
     input?.addEventListener("change", () => {
       this.saved.name = input.value.replace(/[^A-Za-z0-9 ]/g, "").trim().slice(0, 12);
       input.value = this.saved.name;
+      const peek = m.querySelector('[data-live="peek-profile"]');
+      if (peek) peek.textContent = this.saved.name || "You";
       push();
     });
     m.querySelectorAll<HTMLButtonElement>("[data-avatar]").forEach((b) => {

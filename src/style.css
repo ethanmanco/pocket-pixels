@@ -408,6 +408,40 @@ svg { display: block; }
 }
 .install-key--text { font-size: 13px; font-weight: 700; color: var(--ink); }
 .install-inline { display: inline-grid; vertical-align: middle; padding: 3px 4px; background: var(--btn); color: var(--accent); }
+.menu-head {
+  position: sticky; top: -13px; z-index: 2; /* sticks 5px from the edge (sticky counts from inside the padding) */
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: -13px -13px 4px; padding: 8px 8px 8px 13px; background: inherit;
+}
+.menu-head .menu-title { margin: 0; }
+.menu-close { flex: none; width: 40px; height: 40px; color: var(--ink); }
+.menu-quick { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 10px 0 12px; border-top: 2px dashed #ffffff26; }
+.menu-quick h3 { margin: 0 0 6px; font-size: 12px; color: var(--muted); }
+.menu-quick-item { flex: 0 0 auto; }
+.menu-quick-item .toggle { min-width: 76px; }
+.menu-quick-item--wide { flex: 1 1 160px; }
+.menu-quick .menu-note { flex-basis: 100%; margin: 0; }
+.menu-group { border-top: 2px dashed #ffffff26; }
+.menu-group:last-child { border-bottom: 2px dashed #ffffff26; }
+.menu-group > summary {
+  display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 2px;
+  list-style: none; cursor: pointer; font-size: 14px; font-weight: 700;
+  touch-action: manipulation;
+}
+.menu-group > summary::-webkit-details-marker { display: none; }
+.menu-group > summary::after {
+  content: ""; flex: none; width: 10px; height: 10px; margin-right: 4px;
+  background: var(--accent);
+  clip-path: polygon(0 20%, 100% 20%, 50% 80%);
+}
+.menu-group[open] > summary::after { clip-path: polygon(0 80%, 100% 80%, 50% 20%); }
+.menu-group > summary:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
+.menu-group-title { flex: none; }
+.menu-peek { flex: 1; min-width: 0; text-align: right; font-size: 11px; font-weight: 400; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu-group-body { padding-bottom: 12px; }
+.menu-group-body > .menu-section { padding-top: 0; border-top: 0; }
+.menu-group-body .menu-actions--flat { margin-top: 10px; }
+.menu-group-body > .menu-section > .menu-actions--flat:first-child { margin-top: 0; }
 .menu-title { margin: 0 0 10px; font-size: 20px; color: var(--gold); text-transform: uppercase; }
 .menu-section { padding: 10px 0; border-top: 2px dashed #ffffff26; }
 .menu-section h3 { margin: 0 0 8px; font-size: 14px; }
