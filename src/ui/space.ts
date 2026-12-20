@@ -165,10 +165,10 @@ function neon(p: Paint): void {
   for (let y = horizon; y < h; y++) for (let x = 0; x < w; x++) p.put(x, y, FLOOR);
   for (let i = 1, y = horizon; y < h; i++) {
     for (let x = 0; x < w; x++) p.put(x, y, i === 1 ? BRIGHT : LINE);
-    y = horizon + Math.round(i * i * 0.5 + i * 1.5);
+    y = horizon + Math.round(i * i * 0.9 + i * 3);
   }
   const depth = h - horizon;
-  for (let x0 = -w; x0 <= w * 2; x0 += Math.max(10, Math.round(w / 14))) {
+  for (let x0 = -w; x0 <= w * 2; x0 += Math.max(16, Math.round(w / 9))) {
     for (let y = horizon + 1; y < h; y++) {
       const t = (y - horizon) / depth;
       p.put(Math.round(sunX + (x0 - sunX) * t), y, LINE);

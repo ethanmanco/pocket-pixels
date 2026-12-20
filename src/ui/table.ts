@@ -20,7 +20,7 @@ interface Look {
   dots?: { colors: string[]; every: number; size?: number };
   /** Faint lines across the felt, this many art pixels apart. */
   grid?: { color: string; every: number };
-  /** Lights along the rail, this far apart. */
+  /** Lights along the rail, this far apart (the space station's running lights; other rails are plain). */
   lights?: { colors: string[]; every: number };
 }
 
@@ -32,23 +32,19 @@ const LOOKS: Record<Theme, Look> = {
   },
   neon: {
     colors: ["#0a0014", "#ff8be8", "#c2189a", "#0a0014", "#1c0b3a", "#24104a", "#2c1458"],
-    grid: { color: "#34186a", every: 8 },
-    lights: { colors: ["#36e2ff", "#ff4fd8"], every: 7 },
+    grid: { color: "#33186a", every: 16 },
   },
   vegas: {
     colors: ["#140405", "#f3d27a", "#b8862b", "#140405", "#4a0c18", "#5c1020", "#6b1428"],
     dots: { colors: ["#7c1d33", "#86223a"], every: 45 },
-    lights: { colors: ["#fff1c1", "#ffd166"], every: 5 },
   },
   ocean: {
     colors: ["#02121a", "#ffd9a0", "#b5793a", "#02121a", "#07324a", "#0a3d58", "#0d4866"],
     dots: { colors: ["#1a6a8a", "#15607e"], every: 190, size: 2 },
-    lights: { colors: ["#7df9ff", "#ff9f9f"], every: 11 },
   },
   haunted: {
     colors: ["#050307", "#8c8a9e", "#4a4658", "#050307", "#1a1124", "#21152e", "#281a38"],
     dots: { colors: ["#3a2a4e", "#33264a"], every: 110 },
-    lights: { colors: ["#ffb347", "#9dff8a"], every: 13 },
   },
   classic: {
     colors: ["#140b05", "#6b4226", "#4a2c1a", "#140b05", "#145238", "#18603f", "#1b6e4b"],
@@ -106,11 +102,14 @@ export function tableSVG(width: number, height: number, look: Look = LOOKS[theme
 
   if (look.grid) {
     const { color, every } = look.grid;
-    for (let y = felt + every; y < h - felt; y += every) {
+    // Centered, so the squares are even on both sides and top to bottom.
+    const startY = felt + ((h - felt * 2) % every) / 2 + every;
+    const startX = felt + ((w - felt * 2) % every) / 2 + every;
+    for (let y = Math.round(startY); y < h - felt - every / 2; y += every) {
       const inset = rowInset(y - felt, fh, fr);
       body += `<rect x="${felt + inset}" y="${y}" width="${w - (felt + inset) * 2}" height="1" fill="${color}"/>`;
     }
-    for (let x = felt + every; x < w - felt; x += every) {
+    for (let x = Math.round(startX); x < w - felt - every / 2; x += every) {
       // One run per column: where it starts and ends on the felt.
       let y0 = felt;
       while (y0 < h - felt && !onFelt(x, y0)) y0++;
