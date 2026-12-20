@@ -4,6 +4,7 @@ import "./style.css";
 import { registerSW } from "virtual:pwa-register";
 import { isValidCode } from "./online/protocol";
 import { type Mode, TableApp } from "./ui/app";
+import { keepFullScreen } from "./ui/fullscreen";
 
 // ?table=CODE opens an online table; otherwise you play solo against bots.
 const code = new URLSearchParams(location.search).get("table")?.toUpperCase() ?? "";
@@ -20,6 +21,7 @@ const mode: Mode = isValidCode(code)
       ],
     };
 
+keepFullScreen();
 new TableApp(document.getElementById("app")!, mode).start();
 
 // Works offline once loaded, and installs to the home screen.
