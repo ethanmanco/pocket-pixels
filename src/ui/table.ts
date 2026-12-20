@@ -100,7 +100,7 @@ function rowInset(y: number, h: number, r: number): number {
 export function tableSVG(width: number, height: number, look: Look = LOOKS[theme]): string {
   const w = Math.floor(width / PX);
   const h = Math.floor(height / PX);
-  const radius = Math.max(6, Math.round(Math.min(w, h) * 0.16));
+  const radius = Math.max(6, Math.round(Math.min(w, h) * 0.12));
   const layers: Layer[] = INSETS.map((inset, i) => ({ inset, color: look.colors[i]! }));
   let body = "";
   for (const layer of layers) {

@@ -61,7 +61,7 @@
 /* Running from an iPhone's home screen, the page draws under the status bar,
    whose blur reaches about 32px below it: keep everything legible lower down.
    The starfield still fills the whole screen behind it. */
-html.is-ios-app { --safe-top: calc(var(--inset-top) + 32px); }
+html.is-ios-app { --safe-top: calc(var(--inset-top) + 28px); }
 /* iOS can open the app one status bar too short (WebKit bug 301108): 100%, dvh
    and fixed boxes all stop early until the page is as tall as the screen. Only
    lvh is right from the start. The min() keeps the page from scrolling where
@@ -104,16 +104,16 @@ html, body {
 svg { display: block; }
 
 /* ------------------------------------------------------------------ top bar */
-.topbar { display: flex; align-items: center; gap: 8px; min-height: 44px; }
-.title { font-size: 18px; font-weight: 700; margin: 0; letter-spacing: 0; white-space: nowrap; color: var(--gold); text-transform: uppercase; text-shadow: 2px 2px 0 #000; }
+.topbar { display: flex; align-items: center; gap: 6px; min-height: 36px; }
+.title { font-size: 16px; font-weight: 700; margin: 0; letter-spacing: 0; white-space: nowrap; color: var(--gold); text-transform: uppercase; text-shadow: 2px 2px 0 #000; }
 .hand-no { font-size: 12px; color: var(--muted); white-space: nowrap; }
-/* Phones: the hand number sits under the title, leaving room for the buttons. */
-.brand { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+/* Phones: one slim row, the hand number beside the title. */
+.brand { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
 .brand .hand-no { font-size: 10px; line-height: 1; }
 .brand .hand-no:empty { display: none; }
-@media (max-width: 359px) { .title { font-size: 15px; } }
+@media (max-width: 359px) { .title { font-size: 14px; } }
 .icon-btn {
-  width: 44px; height: 44px; display: grid; place-items: center;
+  width: 40px; height: 36px; display: grid; place-items: center;
   background: var(--btn); color: var(--ink); border: 0; padding: 0; cursor: pointer;
   clip-path: var(--step);
   box-shadow: inset 0 -4px 0 #0006;
@@ -142,8 +142,9 @@ svg { display: block; }
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto auto;
   grid-template-columns: minmax(0, 1fr);
-  margin: 2px -6px 4px;
-  padding: 14px;
+  margin: 0 -10px 2px;
+  /* The rail is 15px: keep players a few pixels clear of it. */
+  padding: 21px 20px;
   background-color: transparent;
   background-repeat: no-repeat;
   background-size: 100% 100%;
@@ -476,8 +477,8 @@ svg { display: block; }
   .controls-note { flex-basis: 20px; }
   .btn--step, .btn--size, .row--quick .btn { min-height: 40px; }
   .btn--back, .row--confirm .btn { min-height: 44px; }
-  .topbar { min-height: 40px; }
-  .icon-btn { width: 40px; height: 40px; }
+  .topbar { min-height: 34px; }
+  .icon-btn { width: 38px; height: 34px; }
 }
 @media (max-width: 374px) {
   .btn-verb, .btn-amount { font-size: 16px; }
@@ -649,7 +650,7 @@ svg { display: block; }
   .hand-no { font-size: 15px; }
   .brand { flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; }
   .brand .hand-no { font-size: 15px; }
-  .felt { grid-area: felt; margin: 6px 0 4px; padding: 18px 28px 24px; }
+  .felt { grid-area: felt; margin: 6px 0 4px; padding: 24px 30px 26px; }
   .log {
     grid-area: log; font-size: 16px; height: auto; min-height: 5em; padding: 14px 16px; margin: 0 0 12px;
     background: var(--panel-glass); clip-path: var(--step); text-align: left; place-items: center start;
