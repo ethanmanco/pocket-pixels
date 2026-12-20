@@ -102,14 +102,19 @@ export function tableSVG(width: number, height: number, look: Look = LOOKS[theme
 
   if (look.grid) {
     const { color, every } = look.grid;
-    // Centered, so the squares are even on both sides and top to bottom.
-    const startY = felt + ((h - felt * 2) % every) / 2 + every;
-    const startX = felt + ((w - felt * 2) % every) / 2 + every;
-    for (let y = Math.round(startY); y < h - felt - every / 2; y += every) {
+    // Lines placed out from the middle, each one mirrored on the other side, so
+    // a square sits in the very center and both edges match.
+    const mirrored = (size: number): number[] => {
+      const first = Math.floor((size - every) / 2);
+      const out: number[] = [];
+      for (let x = first; x >= felt + 4; x -= every) out.push(x, size - 1 - x);
+      return out.sort((a, b) => a - b);
+    };
+    for (const y of mirrored(h)) {
       const inset = rowInset(y - felt, fh, fr);
       body += `<rect x="${felt + inset}" y="${y}" width="${w - (felt + inset) * 2}" height="1" fill="${color}"/>`;
     }
-    for (let x = Math.round(startX); x < w - felt - every / 2; x += every) {
+    for (const x of mirrored(w)) {
       // One run per column: where it starts and ends on the felt.
       let y0 = felt;
       while (y0 < h - felt && !onFelt(x, y0)) y0++;

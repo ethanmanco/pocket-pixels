@@ -90,3 +90,22 @@ describe("lucky hands", () => {
     expect(kind("Th Jh Qh Kh Ah")).toBe("royal");
   });
 });
+
+describe("neon table grid", () => {
+  it("is the same on both sides, at any table size", async () => {
+    const { setTableTheme, tableSVG } = await import("../src/ui/table");
+    setTableTheme("neon");
+    for (const [W, H] of [[363, 520], [1068, 640], [700, 500], [364, 521]] as const) {
+      const svg = tableSVG(W, H);
+      const w = Math.floor(W / 3);
+      const h = Math.floor(H / 3);
+      const xs = [...svg.matchAll(/<rect x="(\d+)" y="\d+" width="1" height="\d+" fill="#33186a"/g)].map((m) => Number(m[1]));
+      const ys = [...svg.matchAll(/<rect x="\d+" y="(\d+)" width="\d+" height="1" fill="#33186a"/g)].map((m) => Number(m[1]));
+      expect(xs.length).toBeGreaterThan(2);
+      expect(ys.length).toBeGreaterThan(2);
+      expect(xs.map((x) => w - 1 - x).reverse()).toEqual(xs);
+      expect(ys.map((y) => h - 1 - y).reverse()).toEqual(ys);
+    }
+    setTableTheme("neon");
+  });
+});
