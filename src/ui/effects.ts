@@ -385,7 +385,7 @@ export class Effects {
     const tops = cards.map((c) => this.box(c.rect).top);
     // A pair: both cards get a blinking frame, so the match stands out.
     const paired = kind === "rockets" || kind === "bigPair" || kind === "pair";
-    if (paired) cards.forEach((c, i) => this.cardFrame(c.rect, kind === "pair" ? PAIR_COLOR : "#ffd166", i * 0.15, 1.3));
+    if (paired) cards.forEach((c, i) => this.cardFrame(c.el, kind === "pair" ? PAIR_COLOR : "#ffd166", i * 0.15, 1.3));
     switch (kind) {
       case "rockets":
         // Pocket aces: two rockets lift off the cards.
@@ -476,7 +476,7 @@ export class Effects {
     order.forEach(({ f, i, s: at }, k) => {
       const c = frameColor(i);
       // Each frame appears with its card; all of them leave together.
-      this.cardFrame(f.rect, c, k * step, order.length * step + 0.9);
+      this.cardFrame(f.el, c, k * step, order.length * step + 0.9);
       this.scene({ life: 0.5, delay: k * step, draw: (p) => this.cross(at.x, at.y, Math.round(2 + ease(p) * 6), c), end: () => this.burst(at, 16, [c, "#ffffff"], 60) });
     });
     if (spots.length > 1) {
@@ -525,20 +525,23 @@ export class Effects {
   /**
    * A thin pixel frame just outside a card: it fades in at `from` seconds,
    * holds, and fades out ending at `until`, so a set of frames leaves as one.
-   * Drawn on the effects layer, so nothing on the card can clip it.
+   * Drawn on the effects layer, so nothing on the card can clip it, and it
+   * follows the card each frame (cards hop up as they light up).
    */
-  private cardFrame(rect: DOMRect, color: string, from: number, until: number): void {
-    const b = this.box(rect);
-    const x0 = Math.floor(b.left) - 1;
-    const y0 = Math.floor(b.top) - 1;
-    const x1 = Math.ceil(b.right);
-    const y1 = Math.ceil(b.bottom);
+  private cardFrame(card: HTMLElement, color: string, from: number, until: number): void {
     const life = Math.max(0.3, until - from);
     this.scene({
       life,
       delay: from,
       draw: (p) => {
         const t = p * life;
+        const r = card.getBoundingClientRect();
+        if (!card.isConnected || r.width === 0) return;
+        const b = this.box(r);
+        const x0 = Math.floor(b.left) - 1;
+        const y0 = Math.floor(b.top) - 1;
+        const x1 = Math.ceil(b.right);
+        const y1 = Math.ceil(b.bottom);
         const ctx = this.ctx!;
         ctx.globalAlpha = Math.min(1, t / 0.12, (life - t) / 0.3);
         ctx.fillStyle = color;
@@ -577,7 +580,7 @@ export class Effects {
       el.classList.remove("fx-lit");
       void el.offsetWidth;
       el.classList.add("fx-lit");
-      setTimeout(() => el.classList.remove("fx-lit"), 1500);
+      setTimeout(() => el.classList.remove("fx-lit"), 1300);
     }
   }
 
