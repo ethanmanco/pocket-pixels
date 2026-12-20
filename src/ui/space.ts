@@ -167,11 +167,26 @@ function neon(p: Paint): void {
     for (let x = 0; x < w; x++) p.put(x, y, i === 1 ? BRIGHT : LINE);
     y = horizon + Math.round(i * i * 0.9 + i * 3);
   }
+  // Lines fanning out from under the sun, in mirrored pairs so both sides
+  // match. They already have some room at the horizon (instead of meeting in
+  // a point), and each is drawn solid: where a line moves more than a pixel
+  // between rows, the gap is filled in.
   const depth = h - horizon;
-  for (let x0 = -w; x0 <= w * 2; x0 += Math.max(16, Math.round(w / 9))) {
+  const mid = p.wide ? sunX : (w - 1) / 2;
+  const step = Math.max(16, Math.round(w / 9));
+  const atHorizon = 0.3;
+  for (let k = 0; mid + (k + 0.5) * step * atHorizon < w * 1.5; k++) {
+    const off = (k + 0.5) * step;
+    let prev = -1;
     for (let y = horizon + 1; y < h; y++) {
-      const t = (y - horizon) / depth;
-      p.put(Math.round(sunX + (x0 - sunX) * t), y, LINE);
+      const t = atHorizon + (1 - atHorizon) * ((y - horizon) / depth);
+      const x = Math.round(mid + off * t);
+      const from = prev < 0 ? x : Math.min(x, prev + 1);
+      for (let fx = from; fx <= x; fx++) {
+        p.put(fx, y, LINE);
+        p.put(Math.round(2 * mid - fx), y, LINE);
+      }
+      prev = x;
     }
   }
 }
