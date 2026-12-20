@@ -22,7 +22,7 @@ import { Effects, LUCKY, luckyKind } from "./effects";
 import { chipScaleFor, fitTable } from "./layout";
 import { flipIn, slide } from "./motion";
 import { pixelSVG } from "./pixels";
-import { isMuted, setMuted, sfx, unlockAudio } from "./sfx";
+import { isMuted, resetAudio, setMuted, sfx, unlockAudio } from "./sfx";
 import { LocalSource, OnlineSource, type Opponent, type TableSource, type Update } from "./source";
 import { type Saved, START_STACK, type Theme, defaults, emptyStats, load, save } from "./storage";
 import { paintSpace } from "./space";
@@ -148,7 +148,12 @@ export class TableApp {
     }).observe(this.el.felt);
 
     // Browsers only start audio after a tap.
-    for (const type of ["pointerdown", "keydown"] as const) document.addEventListener(type, unlockAudio);
+    // Browsers only allow audio after a tap. iOS counts some of these and not others, so listen to all.
+    for (const type of ["pointerdown", "touchend", "click", "keydown"] as const) document.addEventListener(type, unlockAudio, true);
+    // Coming back to the game: try to wake the sound (the next tap will, if this can't).
+    const wake = () => document.visibilityState === "visible" && unlockAudio();
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("pageshow", wake);
     this.el.mute.onclick = () => this.toggleMute();
     document.addEventListener("keydown", (e) => this.onKey(e));
     this.el.menuBtn.onclick = () => this.openMenu();
@@ -559,6 +564,8 @@ export class TableApp {
 
   private toggleMute(): void {
     setMuted(!isMuted());
+    // Off and on again starts the sound fresh, whatever state it was stuck in.
+    resetAudio();
     if (!isMuted()) {
       unlockAudio();
       sfx.chips();

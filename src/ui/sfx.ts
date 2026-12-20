@@ -15,25 +15,75 @@ export function isMuted(): boolean {
   return muted;
 }
 
-/** Browsers only allow audio after a tap; call this from the first one. */
+/** The audio clock at the last tap, to spot a clock that has stopped. */
+let lastTap: { audio: number; wall: number } | null = null;
+
+function build(): boolean {
+  const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AC) return false;
+  ctx = new AC();
+  master = ctx.createGain();
+  master.gain.value = muted ? 0 : 0.5;
+  master.connect(ctx.destination);
+  return true;
+}
+
+/** Throw the audio away; the next tap builds it fresh. Turning sound off and on does this. */
+export function resetAudio(): void {
+  const old = ctx;
+  ctx = null;
+  master = null;
+  noiseBuffer = null;
+  lastTap = null;
+  try {
+    void old?.close().catch(() => {});
+  } catch {
+    // Already closed.
+  }
+}
+
+/**
+ * iOS can leave the audio "running" with its clock stopped after an
+ * interruption: nothing plays, and nothing says why. Seen between two taps
+ * more than a second apart.
+ */
+function stalled(c: AudioContext): boolean {
+  if (c.state !== "running") {
+    lastTap = null;
+    return false;
+  }
+  const now = performance.now();
+  const before = lastTap;
+  lastTap = { audio: c.currentTime, wall: now };
+  return !!before && now - before.wall > 1000 && c.currentTime === before.audio;
+}
+
+/**
+ * Browsers only allow audio after a tap, so this runs on every tap. It starts
+ * the audio the first time, wakes it after a pause (phones pause it for calls,
+ * Siri, other apps' sound or the lock screen, and iOS calls that "interrupted",
+ * not "suspended"), and rebuilds it if it is closed or stuck.
+ */
 export function unlockAudio(): void {
   try {
-    if (!ctx) {
-      const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!AC) return;
-      ctx = new AC();
-      master = ctx.createGain();
-      master.gain.value = muted ? 0 : 0.5;
-      master.connect(ctx.destination);
-    }
-    if (ctx.state === "suspended") void ctx.resume();
+    if (ctx && (ctx.state === "closed" || stalled(ctx))) resetAudio();
+    if (!ctx && !build()) return;
+    const c = ctx!;
+    if (c.state !== "running") void c.resume().catch(() => {});
+    // A silent blip inside the tap wakes iOS audio for good.
+    const blip = c.createBufferSource();
+    blip.buffer = c.createBuffer(1, 1, c.sampleRate);
+    blip.connect(c.destination);
+    blip.start();
   } catch {
-    ctx = null;
+    resetAudio();
   }
 }
 
 function ready(): AudioContext | null {
-  if (muted || !ctx || !master || ctx.state !== "running") return null;
+  if (muted || !ctx || !master || ctx.state === "closed") return null;
+  // Not awake yet (the tap that wakes it is still settling): sounds wait and play once it is.
+  if (ctx.state !== "running") void ctx.resume().catch(() => {});
   return ctx;
 }
 
