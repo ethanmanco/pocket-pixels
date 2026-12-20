@@ -23,6 +23,14 @@
   --call: #2b5fc0;
   --raise: #cf7f10;
   --go: #13906f;
+  /* Panels: the menu, its frame, the desktop side panel, the turn highlight. */
+  --panel: #0d1033;
+  --panel-glass: #0d1033e6;
+  --frame: #3d3a7a;
+  --frame-edge: #04030c;
+  --turn-bg: #0a0f33;
+  --link-bg: #1a1d4a;
+  --link-hover: #262a66;
   --gutter: 16px;
   --font: "Pixel Digits", "Silkscreen", ui-monospace, Menlo, Consolas, monospace;
 
@@ -197,7 +205,7 @@ svg { display: block; }
 }
 .seat.is-turn::before, .seat.is-winner::before { background: var(--gold); }
 .seat.is-turn::after, .seat.is-winner::after {
-  content: ""; position: absolute; inset: 3px; z-index: -1; background: #0a0f33;
+  content: ""; position: absolute; inset: 3px; z-index: -1; background: var(--turn-bg);
   clip-path: var(--step);
 }
 .seat.is-winner::after { background: #6b5418; }
@@ -388,10 +396,10 @@ svg { display: block; }
   max-height: calc(var(--app-h) - var(--safe-top) - var(--safe-bottom) - 16px);
   padding: 18px 18px 14px;
   border: 0;
-  background: #0d1033;
+  background: var(--panel);
   color: var(--ink);
   font-family: var(--font);
-  box-shadow: inset 0 0 0 3px #3d3a7a, inset 0 0 0 5px #04030c;
+  box-shadow: inset 0 0 0 3px var(--frame), inset 0 0 0 5px var(--frame-edge);
   clip-path: var(--step);
 }
 .menu::backdrop { background: #02020ac0; }
@@ -420,7 +428,8 @@ svg { display: block; }
 .menu-quick-item { flex: 0 0 auto; }
 .menu-quick-item .toggle { min-width: 76px; }
 .menu-quick-item--wide { flex: 1 1 160px; }
-.menu-quick .menu-note { flex-basis: 100%; margin: 0; }
+.menu-quick { align-items: flex-end; flex-wrap: nowrap; }
+.menu-quick .menu-quick-note { flex: 1; margin: 0 0 4px; }
 .menu-group { border-top: 2px dashed #ffffff26; }
 .menu-group:last-child { border-bottom: 2px dashed #ffffff26; }
 .menu-group > summary {
@@ -610,9 +619,9 @@ svg { display: block; }
 .rate {
   display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px;
   color: var(--ink); text-decoration: none; font-size: 12px; line-height: 1.4;
-  background: #1a1d4a; clip-path: var(--step);
+  background: var(--link-bg); clip-path: var(--step);
 }
-.rate:hover, .rate:focus-visible { background: #262a66; }
+.rate:hover, .rate:focus-visible { background: var(--link-hover); }
 .rate-star { color: var(--gold); flex: none; }
 .seg .btn:disabled { opacity: 0.7; }
 
@@ -642,10 +651,10 @@ svg { display: block; }
   .felt { grid-area: felt; margin: 6px 0 4px; padding: 18px 28px 24px; }
   .log {
     grid-area: log; font-size: 16px; height: auto; min-height: 5em; padding: 14px 16px; margin: 0 0 12px;
-    background: #0d1033e6; clip-path: var(--step); text-align: left; place-items: center start;
+    background: var(--panel-glass); clip-path: var(--step); text-align: left; place-items: center start;
   }
   .is-sizing .log { display: grid; }
-  .controls, .is-sizing .controls { grid-area: controls; height: var(--dock); gap: 10px; padding: 14px; background: #0d1033e6; clip-path: var(--step); }
+  .controls, .is-sizing .controls { grid-area: controls; height: var(--dock); gap: 10px; padding: 14px; background: var(--panel-glass); clip-path: var(--step); }
   .keys { display: block; grid-area: keys; margin: 10px 2px 0; font-size: 11px; color: var(--muted); line-height: 1.5; }
   .controls-note { font-size: 13px; flex-basis: 34px; }
   .btn-sub, .btn--size .btn-sub, .amount span { font-size: 12px; }
@@ -667,25 +676,58 @@ svg { display: block; }
 
 .avatar-group { grid-column: 1 / -1; margin: 6px 0 0; font-size: 11px; color: var(--muted); letter-spacing: 1px; }
 
-/* ------------------------------------------------------------------ classic theme */
-/* The original look: green felt, wooden rail, plain dark background. Cards are unchanged. */
+/* ------------------------------------------------------------------ themes */
+/* Space is the base look (the :root colors). Each other theme swaps the colors
+   here; its table and backdrop are drawn in ui/table.ts and ui/space.ts.
+   Cards look the same in every theme. */
+html[data-theme="neon"] {
+  --bg: #0b0418; --accent: #36e2ff; --btn: #3a1a6e; --btn-edge: #12062a;
+  --fold: #b0257a; --call: #5b3fd0; --raise: #e0730f; --go: #13906f;
+  --panel: #170a33; --panel-glass: #170a33e6; --frame: #c2189a; --frame-edge: #0a0014;
+  --turn-bg: #1a0838; --link-bg: #2a1250; --link-hover: #3a1a6e;
+}
+html[data-theme="vegas"] {
+  --bg: #07060a; --accent: #ffd166; --btn: #4a1a2a; --btn-edge: #1a0508;
+  --fold: #8c1f3a; --call: #2b5fc0; --raise: #cf7f10; --go: #13906f;
+  --panel: #240a12; --panel-glass: #240a12e6; --frame: #b8862b; --frame-edge: #140405;
+  --turn-bg: #3a0a16; --link-bg: #3a1018; --link-hover: #4f1822;
+}
+html[data-theme="ocean"] {
+  --bg: #02101a; --accent: #7df9ff; --btn: #12425a; --btn-edge: #041824;
+  --fold: #a3306a; --call: #2b6fc0; --raise: #cf7f10; --go: #13906f;
+  --panel: #062436; --panel-glass: #062436e6; --frame: #b5793a; --frame-edge: #02121a;
+  --turn-bg: #06263a; --link-bg: #0b3348; --link-hover: #12425a;
+}
+html[data-theme="haunted"] {
+  --bg: #07050c; --accent: #9dff8a; --btn: #352a4a; --btn-edge: #0e0a16;
+  --fold: #8c2f5a; --call: #4a4fb0; --raise: #c4661a; --go: #2f8c4e;
+  --panel: #150f20; --panel-glass: #150f20e6; --frame: #5a5668; --frame-edge: #050307;
+  --turn-bg: #1a1226; --link-bg: #221a30; --link-hover: #2f2442;
+}
+/* The original look: green felt, wooden rail, plain dark background. */
 html[data-theme="classic"] {
-  --bg: #0d1b2a;
-  --accent: #ffd166;
-  --btn: #26425e;
-  --btn-edge: #0a1622;
-  --fold: #8c2f39;
-  --call: #2f6f8c;
-  --raise: #c47f14;
-  --go: #2f8c4e;
+  --bg: #0d1b2a; --accent: #ffd166; --btn: #26425e; --btn-edge: #0a1622;
+  --fold: #8c2f39; --call: #2f6f8c; --raise: #c47f14; --go: #2f8c4e;
+  --panel: #13263a; --panel-glass: #13263ae6; --frame: #4a2c1a; --frame-edge: #140b05;
+  --turn-bg: #0b2a1c; --link-bg: #1b3048; --link-hover: #24405e;
 }
 html[data-theme="classic"] .space,
 html[data-theme="classic"] .twinkles { display: none; }
-html[data-theme="classic"] .seat.is-turn::after { background: #0b2a1c; }
-html[data-theme="classic"] .menu { background: #13263a; box-shadow: inset 0 0 0 3px #4a2c1a, inset 0 0 0 5px #140b05; }
-html[data-theme="classic"] .rate { background: #1b3048; }
-html[data-theme="classic"] .rate:hover, html[data-theme="classic"] .rate:focus-visible { background: #24405e; }
-@media (min-width: 900px) and (min-height: 560px) {
-  html[data-theme="classic"] .log,
-  html[data-theme="classic"] .controls { background: #13263ae6; }
+/* Under the sea the sparkles are bubbles, rising slowly. */
+html[data-theme="ocean"] .twinkles i {
+  width: 6px; height: 6px; background: transparent; box-shadow: inset 0 0 0 2px #9fe8ff;
+  clip-path: polygon(33% 0, 67% 0, 100% 33%, 100% 67%, 67% 100%, 33% 100%, 0 67%, 0 33%);
+  animation-name: bubble;
 }
+@keyframes bubble { 0% { opacity: 0; translate: 0 0; } 15% { opacity: 0.6; } 100% { opacity: 0; translate: 6px -90px; } }
+/* Theme picker in the menu. */
+.theme-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.theme-pick {
+  display: grid; justify-items: center; gap: 6px; padding: 8px 4px 6px;
+  font: inherit; font-size: 11px; color: var(--ink); text-transform: uppercase;
+  background: var(--link-bg); border: 0; cursor: pointer; clip-path: var(--step); touch-action: manipulation;
+}
+.theme-pick[aria-checked="true"] { box-shadow: inset 0 0 0 3px var(--gold); color: var(--gold); }
+.theme-pick:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.theme-swatch { width: 100%; max-width: 96px; aspect-ratio: 8 / 5; background: var(--sky) center / 84% auto no-repeat; }
+

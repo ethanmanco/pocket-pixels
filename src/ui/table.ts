@@ -1,10 +1,10 @@
 // The table drawn as pixel art: nested rounded rectangles rasterized into
-// rows of big pixels, so the corners step like an 8-bit sprite. Two looks:
-//   space    a deep-blue felt printed with faint stars, inside a station rail
-//            with small running lights
-//   classic  green felt inside a wooden rail
+// rows of big pixels, so the corners step like an 8-bit sprite. One look per
+// theme (ui/themes.ts): rail and felt colors, a faint print on the felt
+// (stars, a grid, bubbles...), and small lights along the rail.
 
 import { Rng } from "../engine/rng";
+import { DEFAULT_THEME, type Theme } from "./themes";
 
 const PX = 3; // screen pixels per art pixel
 
@@ -13,39 +13,58 @@ interface Layer {
   color: string;
 }
 
-export type TableTheme = "space" | "classic";
+interface Look {
+  /** outline, rail highlight, rail, inner outline, felt edge, felt, felt center */
+  colors: [string, string, string, string, string, string, string];
+  /** Faint dots printed on the felt, and how sparse they are (art pixels per dot). */
+  dots?: { colors: string[]; every: number; size?: number };
+  /** Faint lines across the felt, this many art pixels apart. */
+  grid?: { color: string; every: number };
+  /** Lights along the rail, this far apart. */
+  lights?: { colors: string[]; every: number };
+}
 
-const SPACE_LAYERS: Layer[] = [
-  { inset: 0, color: "#04030c" }, // outline
-  { inset: 1, color: "#8a8fd8" }, // rail highlight
-  { inset: 2, color: "#3d3a7a" }, // rail
-  { inset: 4, color: "#04030c" }, // inner outline
-  { inset: 5, color: "#0e1638" }, // felt edge
-  { inset: 7, color: "#131e4a" }, // felt
-  { inset: 10, color: "#17275c" }, // felt center
-];
+const LOOKS: Record<Theme, Look> = {
+  space: {
+    colors: ["#04030c", "#8a8fd8", "#3d3a7a", "#04030c", "#0e1638", "#131e4a", "#17275c"],
+    dots: { colors: ["#2a3a78", "#33478c", "#4a5fa8"], every: 70 },
+    lights: { colors: ["#36e2ff", "#ffd166", "#ff6b9d"], every: 9 },
+  },
+  neon: {
+    colors: ["#0a0014", "#ff8be8", "#c2189a", "#0a0014", "#1c0b3a", "#24104a", "#2c1458"],
+    grid: { color: "#34186a", every: 8 },
+    lights: { colors: ["#36e2ff", "#ff4fd8"], every: 7 },
+  },
+  vegas: {
+    colors: ["#140405", "#f3d27a", "#b8862b", "#140405", "#4a0c18", "#5c1020", "#6b1428"],
+    dots: { colors: ["#7c1d33", "#86223a"], every: 45 },
+    lights: { colors: ["#fff1c1", "#ffd166"], every: 5 },
+  },
+  ocean: {
+    colors: ["#02121a", "#ffd9a0", "#b5793a", "#02121a", "#07324a", "#0a3d58", "#0d4866"],
+    dots: { colors: ["#1a6a8a", "#15607e"], every: 190, size: 2 },
+    lights: { colors: ["#7df9ff", "#ff9f9f"], every: 11 },
+  },
+  haunted: {
+    colors: ["#050307", "#8c8a9e", "#4a4658", "#050307", "#1a1124", "#21152e", "#281a38"],
+    dots: { colors: ["#3a2a4e", "#33264a"], every: 110 },
+    lights: { colors: ["#ffb347", "#9dff8a"], every: 13 },
+  },
+  classic: {
+    colors: ["#140b05", "#6b4226", "#4a2c1a", "#140b05", "#145238", "#18603f", "#1b6e4b"],
+  },
+};
 
-const CLASSIC_LAYERS: Layer[] = [
-  { inset: 0, color: "#140b05" }, // outline
-  { inset: 1, color: "#6b4226" }, // rail highlight
-  { inset: 2, color: "#4a2c1a" }, // rail
-  { inset: 4, color: "#140b05" }, // inner outline
-  { inset: 5, color: "#145238" }, // felt edge
-  { inset: 7, color: "#18603f" }, // felt
-  { inset: 10, color: "#1b6e4b" }, // felt center
-];
+const INSETS = [0, 1, 2, 4, 5, 7, 10];
 
-let theme: TableTheme = "space";
+let theme: Theme = DEFAULT_THEME;
 const repaints = new Set<() => void>();
 
 /** Switch every table on the page to a look. */
-export function setTableTheme(t: TableTheme): void {
+export function setTableTheme(t: Theme): void {
   theme = t;
   for (const repaint of repaints) repaint();
 }
-
-const FELT_STARS = ["#2a3a78", "#33478c", "#4a5fa8"];
-const LIGHTS = ["#36e2ff", "#ffd166", "#ff6b9d"];
 
 /** Left/right inset of a rounded rectangle at row y. */
 function rowInset(y: number, h: number, r: number): number {
@@ -54,12 +73,13 @@ function rowInset(y: number, h: number, r: number): number {
   return Math.round(r - Math.sqrt(Math.max(0, r * r - dy * dy)));
 }
 
-export function tableSVG(width: number, height: number): string {
+export function tableSVG(width: number, height: number, look: Look = LOOKS[theme]): string {
   const w = Math.floor(width / PX);
   const h = Math.floor(height / PX);
   const radius = Math.max(6, Math.round(Math.min(w, h) * 0.16));
+  const layers: Layer[] = INSETS.map((inset, i) => ({ inset, color: look.colors[i]! }));
   let body = "";
-  for (const layer of theme === "space" ? SPACE_LAYERS : CLASSIC_LAYERS) {
+  for (const layer of layers) {
     const lw = w - layer.inset * 2;
     const lh = h - layer.inset * 2;
     const r = Math.max(2, radius - layer.inset);
@@ -75,35 +95,65 @@ export function tableSVG(width: number, height: number): string {
     }
   }
 
-  if (theme === "classic") {
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${w * PX}" height="${h * PX}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges">${body}</svg>`;
-  }
-
-  // Faint stars printed on the felt (same pattern every time).
-  const rng = new Rng(7);
-  const felt = 8; // keep clear of the felt's edge
+  // The felt's print stays clear of its edge.
+  const felt = 8;
   const fh = h - felt * 2;
   const fr = Math.max(2, radius - felt);
-  for (let i = 0; i < Math.floor(((w - felt * 2) * fh) / 70); i++) {
-    const x = felt + rng.int(w - felt * 2);
-    const y = felt + rng.int(fh);
+  const onFelt = (x: number, y: number) => {
     const inset = rowInset(y - felt, fh, fr);
-    if (x < felt + inset || x >= w - felt - inset) continue;
-    body += `<rect x="${x}" y="${y}" width="1" height="1" fill="${FELT_STARS[rng.int(FELT_STARS.length)]}"/>`;
+    return y >= felt && y < h - felt && x >= felt + inset && x < w - felt - inset;
+  };
+
+  if (look.grid) {
+    const { color, every } = look.grid;
+    for (let y = felt + every; y < h - felt; y += every) {
+      const inset = rowInset(y - felt, fh, fr);
+      body += `<rect x="${felt + inset}" y="${y}" width="${w - (felt + inset) * 2}" height="1" fill="${color}"/>`;
+    }
+    for (let x = felt + every; x < w - felt; x += every) {
+      // One run per column: where it starts and ends on the felt.
+      let y0 = felt;
+      while (y0 < h - felt && !onFelt(x, y0)) y0++;
+      let y1 = h - felt - 1;
+      while (y1 > y0 && !onFelt(x, y1)) y1--;
+      if (y1 > y0) body += `<rect x="${x}" y="${y0}" width="1" height="${y1 - y0 + 1}" fill="${color}"/>`;
+    }
   }
 
-  // Running lights along the straight parts of the rail.
-  const step = 9;
-  let n = 0;
-  for (let x = radius + 2; x < w - radius - 2; x += step) {
-    const c = LIGHTS[n++ % LIGHTS.length];
-    body += `<rect x="${x}" y="2" width="1" height="1" fill="${c}"/><rect x="${x}" y="${h - 3}" width="1" height="1" fill="${c}"/>`;
+  if (look.dots) {
+    // Same pattern every time.
+    const rng = new Rng(7);
+    const { colors, every, size = 1 } = look.dots;
+    for (let i = 0; i < Math.floor(((w - felt * 2) * fh) / every); i++) {
+      const x = felt + rng.int(w - felt * 2);
+      const y = felt + rng.int(fh);
+      const c = colors[rng.int(colors.length)];
+      if (!onFelt(x, y) || !onFelt(x + size, y + size)) continue;
+      if (size === 1) body += `<rect x="${x}" y="${y}" width="1" height="1" fill="${c}"/>`;
+      // A little ring (a bubble).
+      else body += `<rect x="${x}" y="${y - 1}" width="${size}" height="1" fill="${c}"/><rect x="${x}" y="${y + size}" width="${size}" height="1" fill="${c}"/><rect x="${x - 1}" y="${y}" width="1" height="${size}" fill="${c}"/><rect x="${x + size}" y="${y}" width="1" height="${size}" fill="${c}"/>`;
+    }
   }
-  for (let y = radius + 2; y < h - radius - 2; y += step) {
-    const c = LIGHTS[n++ % LIGHTS.length];
-    body += `<rect x="2" y="${y}" width="1" height="1" fill="${c}"/><rect x="${w - 3}" y="${y}" width="1" height="1" fill="${c}"/>`;
+
+  if (look.lights) {
+    // Lights along the straight parts of the rail.
+    const { colors, every } = look.lights;
+    let n = 0;
+    for (let x = radius + 2; x < w - radius - 2; x += every) {
+      const c = colors[n++ % colors.length];
+      body += `<rect x="${x}" y="2" width="1" height="1" fill="${c}"/><rect x="${x}" y="${h - 3}" width="1" height="1" fill="${c}"/>`;
+    }
+    for (let y = radius + 2; y < h - radius - 2; y += every) {
+      const c = colors[n++ % colors.length];
+      body += `<rect x="2" y="${y}" width="1" height="1" fill="${c}"/><rect x="${w - 3}" y="${y}" width="1" height="1" fill="${c}"/>`;
+    }
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w * PX}" height="${h * PX}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges">${body}</svg>`;
+}
+
+/** A small picture of a theme's table, for the menu. */
+export function tableSwatch(t: Theme): string {
+  return tableSVG(96, 60, LOOKS[t]);
 }
 
 /** Keep the element's background painted as a pixel table at its current size. */

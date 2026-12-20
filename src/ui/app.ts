@@ -26,8 +26,9 @@ import { pixelSVG } from "./pixels";
 import { isMuted, resetAudio, setLoud, setMuted, sfx, unlockAudio } from "./sfx";
 import { LocalSource, OnlineSource, type Opponent, type TableSource, type Update } from "./source";
 import { type Saved, START_STACK, type Theme, defaults, emptyStats, load, save } from "./storage";
-import { paintSpace } from "./space";
-import { paintTable, setTableTheme } from "./table";
+import { paintSpace, setBackdropTheme } from "./space";
+import { paintTable, setTableTheme, tableSwatch } from "./table";
+import { THEMES, THEME_COLORS, THEME_NAMES, isTheme } from "./themes";
 import { devSeed, isFast, reducedMotion, sleep } from "./timing";
 
 export type { Opponent } from "./source";
@@ -266,11 +267,12 @@ export class TableApp {
     }
   }
 
-  /** Space look or the classic green table; cards look the same in both. */
+  /** Table, backdrop and colors for a theme; cards look the same in all of them. */
   private applyTheme(theme: Theme): void {
     document.documentElement.dataset.theme = theme;
     setTableTheme(theme);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "space" ? "#05050f" : "#0d1b2a");
+    setBackdropTheme(theme);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLORS[theme].bg);
   }
 
   // ---------------------------------------------------------------- saving
@@ -705,6 +707,11 @@ export class TableApp {
           </div>
           <p class="menu-note">${local.busy ? "Changes when this hand ends." : "You plus computer opponents."}</p>
         </section>`) : "",
+      this.group("theme", "Theme", THEME_NAMES[this.saved.theme], `
+        <div class="theme-grid" role="radiogroup" aria-labelledby="g-theme">
+          ${THEMES.map((t) => `<button class="theme-pick" role="radio" aria-checked="${t === this.saved.theme}" data-m="theme" data-theme="${t}">
+            <span class="theme-swatch" aria-hidden="true" style="--sky:${THEME_COLORS[t].bg};background-image:url('data:image/svg+xml,${encodeURIComponent(tableSwatch(t))}')"></span>${THEME_NAMES[t]}</button>`).join("")}
+        </div>`),
       this.group("level", "Bots", LEVEL_NAMES[level], this.levelSection()),
       this.group("profile", "Name and avatar", esc(this.saved.name || "You"), this.profileSection()),
       this.group("stats", "Your stats", `${fmt(st.handsWon)} of ${fmt(st.handsPlayed)} won`, this.statsSection(confirmReset)),
@@ -726,14 +733,7 @@ export class TableApp {
           <h3>Sound</h3>
           <button class="btn btn--small toggle" data-m="sound" aria-pressed="${!isMuted()}">${isMuted() ? "Off" : "On"}</button>
         </div>
-        <div class="menu-quick-item menu-quick-item--wide">
-          <h3 id="theme-label">Theme</h3>
-          <div class="seg" role="radiogroup" aria-labelledby="theme-label">
-            <button class="btn btn--small" role="radio" aria-checked="${this.saved.theme === "space"}" data-m="theme" data-theme="space">Space</button>
-            <button class="btn btn--small" role="radio" aria-checked="${this.saved.theme === "classic"}" data-m="theme" data-theme="classic">Classic</button>
-          </div>
-        </div>
-        <p class="menu-note">iPhone on silent? Turn sound off and on and it plays anyway.</p>
+        <p class="menu-note menu-quick-note">iPhone on silent? Turn sound off and on and it plays anyway.</p>
       </div>
       <div class="menu-groups">${this.menuGroups(confirmReset)}</div>
       <a class="rate" href="${REPO_URL}" target="_blank" rel="noopener">
@@ -830,7 +830,8 @@ export class TableApp {
           m.close();
           break;
         case "theme":
-          this.saved.theme = b.dataset.theme === "classic" ? "classic" : "space";
+          if (!isTheme(b.dataset.theme)) break;
+          this.saved.theme = b.dataset.theme;
           this.persist();
           this.applyTheme(this.saved.theme);
           this.renderMenu();
