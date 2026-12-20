@@ -13,7 +13,8 @@ Play chips only. There is no real money, nothing to buy, and no ads.
 ## What it does
 
 - **No-limit Texas Hold'em** against 1 to 4 computer opponents (5 players by default). Blinds of 5 and 10 move around the table with the dealer button, through pre-flop, flop, turn, river and showdown.
-- **Your moves:** fold, check, call, or raise with a slider plus quick buttons for the minimum, half the pot, the pot, or all in.
+- **Easy for beginners:** three big buttons that say what they do ("Call 40, stay in"), with a line above them telling you what it costs and what you could win. Betting is a second step: pick Small, Medium, Big or All in, fine-tune with minus and plus, see how many chips you would have left, then confirm.
+- **Nothing in the way:** every player, bet, card and chip has its own space, and the whole table scales to fit the screen, from a 320px phone to a big monitor.
 - **Real poker rules:** correct hand ranking with kickers, ties and split pots, side pots when players go all in for different amounts, minimum raise rules, and unmatched bets returned.
 - **Showdown:** the winning five cards are outlined and the hand is named, for example "Flush, king high" or "Pair of kings, ace kicker".
 - **Chips you can see:** every bet sits in front of the player as a stack of pixel chips, bets slide into the pot at the end of each round, and the pot slides to the winner.
@@ -24,7 +25,7 @@ Play chips only. There is no real money, nothing to buy, and no ads.
 - **Your look:** pick a name and one of 148 pixel avatars in five groups: Specials (glitch faces, fire spirits, crystals and galaxy beings), Space (astronauts, aliens, robots, cyborgs, brain aliens, tentacle horrors, insect aliens and more), Monsters (zombies, vampires, mummies, skulls, werewolves, demons, mutants and more), Animals (foxes, pandas, owls, penguins, bunnies, monkeys, lions, pigs, cats and frogs) and Friends.
 - **Two themes:** Space (a pixel starfield with a nebula and a ringed planet, and a deep-space table with station lights) or Classic (a green felt table in a wooden rail). Switch in the menu; the cards look the same in both.
 - **Desktop too:** on a wide screen the table fills the window with your controls in a side column, and F, C, R, A and N work as keyboard shortcuts.
-- **Installable:** tap the download icon next to the title. Android shows its install prompt; on iPhone it walks you through Share, then Add to Home Screen. From the home screen it runs full screen, keeps every label clear of the iPhone status bar and its blur, and solo play works offline.
+- **Installable:** tap the download icon next to the title. Android shows its install prompt; on iPhone it walks you through Share, then Add to Home Screen. From the home screen it runs full screen (with a workaround for the iPhone bug that opens some home screen apps a little too short), keeps every label clear of the iPhone status bar and its blur, and solo play works offline.
 
 ## How the opponents decide
 
@@ -105,7 +106,7 @@ It fits comfortably in Cloudflare's free plan (100,000 Durable Object requests a
 - online tables: seating, reconnecting, the host's controls (bots, pause, level, removing players), name and avatar changes, turn timeouts, taking a break, leaving mid-hand, and that each phone's update holds only its own cards;
 - every bot level always makes a legal move, and all 148 avatars are well-formed 14 by 14 grids.
 
-`npm run check:online` runs an end-to-end test in which two headless browsers play a table against each other and a bot. `npm run check:refuel` checks that a player who runs out of chips can always refuel and is dealt back in while the rest of the table plays on. `npm run check:host` checks the table menu: the host removes a bot and a player, a friend takes a break and comes back, and the open menu updates live.
+`npm run check:layout` draws the table at 22 screen sizes, with 2 to 5 players, every turn, every dealer position, long names, big bets and showdowns (about 5,000 tables), and fails if anything covers anything else or a button's text doesn't fit. `npm run check:online` runs an end-to-end test in which two headless browsers play a table against each other and a bot. `npm run check:refuel` checks that a player who runs out of chips can always refuel and is dealt back in while the rest of the table plays on. `npm run check:host` checks the table menu: the host removes a bot and a player, a friend takes a break and comes back, and the open menu updates live.
 
 ## Run it yourself
 
