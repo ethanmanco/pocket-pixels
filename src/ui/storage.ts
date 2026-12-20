@@ -41,6 +41,8 @@ export interface Saved {
   theme: Theme;
   /** The backdrop shifts as the phone tilts (or the mouse moves). */
   tilt: boolean;
+  /** The backdrops move: fish swim, stars twinkle, code falls. */
+  motion: boolean;
 }
 
 const KEY = "pocket-pixels:v1";
@@ -50,7 +52,7 @@ export function emptyStats(): Stats {
 }
 
 export function defaults(): Saved {
-  return { chips: START_STACK, stats: emptyStats(), muted: false, loud: false, players: 5, name: "", avatar: DEFAULT_AVATAR, level: "regular", theme: DEFAULT_THEME, tilt: true };
+  return { chips: START_STACK, stats: emptyStats(), muted: false, loud: false, players: 5, name: "", avatar: DEFAULT_AVATAR, level: "regular", theme: DEFAULT_THEME, tilt: true, motion: true };
 }
 
 const count = (v: unknown, fallback: number) =>
@@ -74,6 +76,7 @@ export function load(storage: Pick<Storage, "getItem"> | null = safeStorage()): 
       level: isLevel(v.level) ? v.level : "regular",
       theme: isTheme(v.theme) ? v.theme : DEFAULT_THEME,
       tilt: v.tilt !== false,
+      motion: v.motion !== false,
       players: [2, 3, 4, 5].includes(v.players as number) ? (v.players as number) : d.players,
       stats: {
         handsPlayed: count(s.handsPlayed, 0),

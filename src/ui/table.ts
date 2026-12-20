@@ -24,6 +24,8 @@ interface Look {
   notches?: { color: string; every: number };
   /** Cobwebs in the felt's corners. */
   webs?: string;
+  /** See-through felt: how solid the felt edge, felt and center are (0 to 1). The backdrop shows through. */
+  glass?: [number, number, number];
 }
 
 const LOOKS: Record<Theme, Look> = {
@@ -40,8 +42,8 @@ const LOOKS: Record<Theme, Look> = {
     dots: { colors: ["#7c1d33", "#86223a"], every: 45 },
   },
   ocean: {
-    colors: ["#02121a", "#ffd9a0", "#b5793a", "#02121a", "#07324a", "#0a3d58", "#0d4866"],
-    dots: { colors: ["#1a6a8a", "#15607e"], every: 190, size: 2 },
+    colors: ["#02121a", "#ffd9a0", "#b5793a", "#02121a", "#9fe8ff", "#073048", "#073048"],
+    glass: [0.35, 0.4, 0.4],
   },
   haunted: {
     colors: ["#050307", "#8c8a9e", "#4a4658", "#050307", "#1a1124", "#21152e", "#281a38"],
@@ -102,21 +104,40 @@ export function tableSVG(width: number, height: number, look: Look = LOOKS[theme
   const h = Math.floor(height / PX);
   const radius = Math.max(6, Math.round(Math.min(w, h) * 0.12));
   const layers: Layer[] = INSETS.map((inset, i) => ({ inset, color: look.colors[i]! }));
-  let body = "";
-  for (const layer of layers) {
-    const lw = w - layer.inset * 2;
-    const lh = h - layer.inset * 2;
-    const r = Math.max(2, radius - layer.inset);
-    if (lw <= 0 || lh <= 0) continue;
+  /** A layer's rounded rectangle, as rows of rects. */
+  const shape = (inset: number, fill: string, extra = ""): string => {
+    const lw = w - inset * 2;
+    const lh = h - inset * 2;
+    const r = Math.max(2, radius - inset);
+    if (lw <= 0 || lh <= 0) return "";
+    let out = "";
     let y = 0;
     while (y < lh) {
       // Merge rows with the same inset into one rect.
-      const inset = rowInset(y, lh, r);
+      const rowIn = rowInset(y, lh, r);
       let run = 1;
-      while (y + run < lh && rowInset(y + run, lh, r) === inset) run++;
-      body += `<rect x="${layer.inset + inset}" y="${layer.inset + y}" width="${lw - inset * 2}" height="${run}" fill="${layer.color}"/>`;
+      while (y + run < lh && rowInset(y + run, lh, r) === rowIn) run++;
+      out += `<rect x="${inset + rowIn}" y="${inset + y}" width="${lw - rowIn * 2}" height="${run}" fill="${fill}"${extra}/>`;
       y += run;
     }
+    return out;
+  };
+  let body = "";
+  if (look.glass) {
+    // Each layer is only a ring (masked by the next one in), so the see-through
+    // felt doesn't sit on top of solid rail.
+    let defs = "";
+    layers.forEach((layer, i) => {
+      const next = layers[i + 1];
+      const solid = i < 4 ? 1 : look.glass![i - 4]!;
+      const extra = solid < 1 ? ` fill-opacity="${solid}"` : "";
+      if (!next) { body += shape(layer.inset, layer.color, extra); return; }
+      defs += `<mask id="m${i}"><rect width="${w}" height="${h}" fill="#fff"/>${shape(next.inset, "#000")}</mask>`;
+      body += `<g mask="url(#m${i})">${shape(layer.inset, layer.color, extra)}</g>`;
+    });
+    body = `<defs>${defs}</defs>${body}`;
+  } else {
+    for (const layer of layers) body += shape(layer.inset, layer.color);
   }
 
   // The felt's print stays clear of its edge.

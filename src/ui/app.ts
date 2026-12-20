@@ -26,6 +26,7 @@ import { pixelSVG } from "./pixels";
 import { isMuted, resetAudio, setLoud, setMuted, sfx, unlockAudio } from "./sfx";
 import { LocalSource, OnlineSource, type Opponent, type TableSource, type Update } from "./source";
 import { type Saved, START_STACK, type Theme, defaults, emptyStats, load, save } from "./storage";
+import { initMotion, setMotion } from "./scenery";
 import { askForTilt, backdropBeat, GHOST, GHOST_PALETTE, paintSpace, setBackdropTheme, setTilt, tiltNeedsAsking } from "./space";
 import { paintTable, setTableTheme, tableSwatch } from "./table";
 import { THEMES, THEME_COLORS, THEME_NAMES, isTheme } from "./themes";
@@ -146,10 +147,16 @@ export class TableApp {
     const space = document.createElement("canvas");
     space.className = "space";
     space.setAttribute("aria-hidden", "true");
+    // The moving layer over it (fish, stars, lights): see scenery.ts.
+    const scenery = document.createElement("canvas");
+    scenery.className = "space space--live";
+    scenery.setAttribute("aria-hidden", "true");
+    initMotion(scenery);
+    setMotion(this.saved.motion);
     const twinkles = document.createElement("div");
     twinkles.className = "twinkles";
     twinkles.setAttribute("aria-hidden", "true");
-    document.body.prepend(space, twinkles);
+    document.body.prepend(space, scenery, twinkles);
     paintSpace(space, twinkles);
     // The backdrop leans with the phone. iPhones ask first, and only from a tap.
     setTilt(this.saved.tilt);
@@ -753,6 +760,10 @@ export class TableApp {
           <h3>Tilt</h3>
           <button class="btn btn--small toggle" data-m="tilt" aria-pressed="${this.saved.tilt}" aria-label="Tilt: the backdrop moves as you tilt your phone">${this.saved.tilt ? "On" : "Off"}</button>
         </div>
+        <div class="menu-quick-item">
+          <h3>Motion</h3>
+          <button class="btn btn--small toggle" data-m="motion" aria-pressed="${this.saved.motion}" aria-label="Motion: the backdrop's fish, stars and lights move">${this.saved.motion ? "On" : "Off"}</button>
+        </div>
         <p class="menu-note menu-quick-note">iPhone on silent? Turn sound off and on to hear it.</p>
       </div>
       <div class="menu-groups">${this.menuGroups(confirmReset)}</div>
@@ -795,6 +806,12 @@ export class TableApp {
       if (!b || b.disabled || !m.contains(b)) return;
       switch (b.dataset.m) {
         case "sound": this.toggleMute(); break;
+        case "motion":
+          this.saved.motion = !this.saved.motion;
+          setMotion(this.saved.motion);
+          this.persist();
+          this.renderMenu();
+          break;
         case "tilt":
           this.saved.tilt = !this.saved.tilt;
           // Ask while this tap still counts as a tap.

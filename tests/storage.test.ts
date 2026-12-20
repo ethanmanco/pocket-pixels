@@ -63,4 +63,14 @@ describe("saved data", () => {
     store.setItem("pocket-pixels:v1", JSON.stringify({ tilt: false }));
     expect(load(store).tilt).toBe(false);
   });
+
+  it("has moving backdrops on unless they were turned off", () => {
+    expect(defaults().motion).toBe(true);
+    const s = new Map<string, string>();
+    const store = { getItem: (k: string) => s.get(k) ?? null, setItem: (k: string, v: string) => void s.set(k, v) };
+    store.setItem("pocket-pixels:v1", JSON.stringify({ chips: 500 }));
+    expect(load(store).motion).toBe(true);
+    store.setItem("pocket-pixels:v1", JSON.stringify({ motion: false }));
+    expect(load(store).motion).toBe(false);
+  });
 });

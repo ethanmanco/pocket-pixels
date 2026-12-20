@@ -3,7 +3,7 @@
 //   space    starfield, dithered nebula, a ringed planet and a small moon
 //   neon     a synthwave sunset over a glowing grid
 //   vegas    a night skyline with lit windows and searchlights
-//   ocean    deep water with light rays, seaweed and a sandy floor
+//   ocean    deep water with light rays and a coral reef on the sand
 //   haunted  a full moon over a foggy graveyard: bats, ghosts, glowing eyes
 //            and ghouls' hands clawing up from the graves
 //   jungle   a night jungle: hanging vines and fronds, tiki torches, fireflies
@@ -13,92 +13,18 @@
 //   sakura   cherry blossom branches, Mount Fuji and the moon, falling petals
 //   terminal green code raining down a black screen
 //   classic  plain (drawn by CSS)
-// Big set pieces (planet, sun, moon, fish) only appear on wide screens: on a
-// phone the table covers the middle. A few CSS-animated sparkles (stars, or
-// bubbles under the sea) move slowly; reduced motion keeps them still.
+// Big set pieces (planet, sun, moon) only appear on wide screens: on a phone
+// the table covers the middle. What moves (fish, twinkling stars, city lights,
+// the aurora, falling code) is drawn on a second canvas by scenery.ts, and a
+// few CSS-animated bits (snow, petals, embers) drift over both. The Motion
+// switch and reduced motion hold all of it still.
 
 import { Rng } from "../engine/rng";
+import { ball, dim, dither, gradient, hex, hexes, PX, sprite, sprite2, stars, type Notes, type Paint } from "./paint";
+import { motionBeat, setMotionScene } from "./scenery";
 import { SUIT_SHAPES } from "./cards";
 import { pixelSVG } from "./pixels";
 import { DEFAULT_THEME, type Theme } from "./themes";
-
-const PX = 3; // screen pixels per art pixel
-
-type RGB = [number, number, number];
-
-// 4 x 4 ordered dither: smooth gradients from a few flat colors.
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
-const dither = (x: number, y: number) => BAYER[(y & 3) * 4 + (x & 3)]!;
-
-function hex(c: string): RGB {
-  return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
-}
-const hexes = (cs: string[]) => cs.map(hex);
-const dim = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
-
-interface Paint {
-  w: number;
-  h: number;
-  wide: boolean;
-  rng: Rng;
-  put(x: number, y: number, c: RGB): void;
-  /** Blend a color over what's there (0 to 1). */
-  mix(x: number, y: number, c: RGB, a: number): void;
-}
-
-/** A dithered vertical gradient between rows y0 and y1. */
-function gradient(p: Paint, colors: RGB[], y0 = 0, y1 = p.h): void {
-  for (let y = y0; y < y1; y++) {
-    const t = ((y - y0) / Math.max(1, y1 - y0)) * (colors.length - 1);
-    for (let x = 0; x < p.w; x++) p.put(x, y, colors[Math.min(colors.length - 1, Math.floor(t + dither(x, y)))]!);
-  }
-}
-
-/** Scattered stars above row `below` (default: everywhere), one per `every` pixels. */
-function stars(p: Paint, every: number, palette: RGB[], below = p.h): void {
-  const count = Math.floor((p.w * below) / every);
-  for (let i = 0; i < count; i++) {
-    const x = p.rng.int(p.w);
-    const y = p.rng.int(below);
-    const c = palette[p.rng.int(palette.length)]!;
-    const faint = p.rng.next() < 0.6;
-    p.put(x, y, faint ? dim(c, 0.55) : c);
-    if (!faint && p.rng.next() < 0.12) {
-      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) p.put(x + dx, y + dy, dim(c, 0.5));
-    }
-  }
-}
-
-/** A ball lit from the upper left, dithered into its shades (dark to light). */
-function ball(p: Paint, cx: number, cy: number, r: number, shades: RGB[], bias = 0.55): void {
-  for (let y = -r; y <= r; y++) {
-    for (let x = -r; x <= r; x++) {
-      if (x * x + y * y > r * r) continue;
-      const light = (-(x + y) / (r * 1.6) + bias) * (shades.length - 1);
-      const band = Math.max(0, Math.min(shades.length - 1, Math.floor(light + dither(cx + x, cy + y))));
-      p.put(cx + x, cy + y, shades[band]!);
-    }
-  }
-}
-
-/** A sprite in several colors: each letter is looked up in `colors`; "." is clear. */
-function sprite2(p: Paint, rows: readonly string[], x0: number, y0: number, colors: Record<string, RGB>, alpha = 1, scale = 1): void {
-  rows.forEach((row, y) => [...row].forEach((ch, x) => {
-    const c = colors[ch];
-    if (!c) return;
-    for (let sy = 0; sy < scale; sy++) for (let sx = 0; sx < scale; sx++) {
-      const px = x0 + x * scale + sx;
-      const py = y0 + y * scale + sy;
-      if (alpha >= 1) p.put(px, py, c);
-      else p.mix(px, py, c, alpha);
-    }
-  }));
-}
-
-/** A small sprite from rows of "X" and ".". */
-function sprite(p: Paint, rows: string[], x0: number, y0: number, c: RGB): void {
-  rows.forEach((row, y) => [...row].forEach((ch, x) => ch !== "." && p.put(x0 + x, y0 + y, c)));
-}
 
 // ------------------------------------------------------------------ scenes
 
@@ -187,10 +113,8 @@ function neon(p: Paint): void {
   const LINE = hex("#7a1a8a");
   const BRIGHT = hex("#ff4fd8");
   for (let y = horizon; y < h; y++) for (let x = 0; x < w; x++) p.put(x, y, FLOOR);
-  for (let i = 1, y = horizon; y < h; i++) {
-    for (let x = 0; x < w; x++) p.put(x, y, i === 1 ? BRIGHT : LINE);
-    y = horizon + Math.round(i * i * 0.9 + i * 3);
-  }
+  // The bright horizon line; the lines across the floor roll toward you (scenery.ts).
+  for (let x = 0; x < w; x++) p.put(x, horizon, BRIGHT);
   // Lines fanning out from under the sun, in mirrored pairs so both sides
   // match. They already have some room at the horizon (instead of meeting in
   // a point), and each is drawn solid: where a line moves more than a pixel
@@ -220,20 +144,11 @@ function vegas(p: Paint): void {
   gradient(p, hexes(["#07060a", "#0d0a18", "#170d22", "#26112c"]));
   stars(p, 160, hexes(["#ffffff", "#ffe9b0"]), Math.round(h * 0.5));
 
-  // Searchlights sweeping up from the city.
-  if (p.wide) {
-    const BEAM = hex("#241a3a");
-    for (const [bx, angle] of [[w * 0.18, -0.35], [w * 0.7, 0.3]] as const) {
-      for (let y = 0; y < h * 0.85; y++) {
-        const along = (h * 0.85 - y) / (h * 0.85);
-        const cx = bx + Math.tan(angle) * (h * 0.85 - y);
-        const half = 2 + along * w * 0.05;
-        for (let x = Math.floor(cx - half); x <= cx + half; x++) {
-          if (dither(x, y) < 0.55 - along * 0.4) p.put(x, y, BEAM);
-        }
-      }
-    }
-  }
+  // (The searchlights sweep in scenery.ts, behind the buildings.)
+  const windows: NonNullable<Notes["windows"]> = [];
+  const skyline = new Array<number>(w).fill(h);
+  p.notes.windows = windows;
+  p.notes.skyline = skyline;
 
   // Two rows of buildings: a taller, lighter one behind, a darker one in front.
   const WINDOWS = hexes(["#ffd166", "#ffb347", "#fff1c1", "#ff6b9d", "#36e2ff"]);
@@ -244,9 +159,13 @@ function vegas(p: Paint): void {
       const bh = Math.round(h * (0.06 + rng.next() * tall));
       const top = h - bh;
       for (let y = top; y < h; y++) for (let dx = 0; dx < bw; dx++) p.put(x + dx, y, c);
+      for (let dx = 0; dx < bw; dx++) if (x + dx >= 0 && x + dx < w) skyline[x + dx] = Math.min(skyline[x + dx]!, top);
       for (let y = top + 2; y < h - 1; y += 3) {
         for (let dx = 2; dx < bw - 1; dx += 2) {
-          if (rng.next() < lit) p.put(x + dx, y, dim(WINDOWS[rng.int(WINDOWS.length)]!, 0.75));
+          const on = rng.next() < lit;
+          const color = dim(WINDOWS[rng.int(WINDOWS.length)]!, 0.75);
+          if (on) p.put(x + dx, y, color);
+          windows.push({ x: x + dx, y, lit: on ? color : null, wall: c });
         }
       }
       // A red light on the tallest towers.
@@ -272,9 +191,14 @@ function vegas(p: Paint): void {
       p.put(x0 + x, y0 + y, edge ? EDGE : BOX);
     }
     const BULBS = hexes(["#fff1c1", "#ffd166"]);
-    let n = 0;
-    for (let x = 0; x < bw; x += 3) { p.put(x0 + x, y0 - 4, BULBS[n++ % 2]!); p.put(x0 + x, y0 + bh + 3, BULBS[n % 2]!); }
-    for (let y = 0; y < bh; y += 3) { p.put(x0 - 4, y0 + y, BULBS[n++ % 2]!); p.put(x0 + bw + 3, y0 + y, BULBS[n % 2]!); }
+    // Clockwise around the sign, so lights can chase around it (scenery.ts).
+    const bulbs: [number, number][] = [];
+    for (let x = 0; x < bw; x += 3) bulbs.push([x0 + x, y0 - 4]);
+    for (let y = 0; y < bh; y += 3) bulbs.push([x0 + bw + 3, y0 + y]);
+    for (let x = bw - 1 - ((bw - 1) % 3); x >= 0; x -= 3) bulbs.push([x0 + x, y0 + bh + 3]);
+    for (let y = bh - 1 - ((bh - 1) % 3); y >= 0; y -= 3) bulbs.push([x0 - 4, y0 + y]);
+    bulbs.forEach(([x, y], i) => p.put(x, y, BULBS[i % 2]!));
+    p.notes.bulbs = bulbs;
     // A post down to the skyline.
     for (let y = y0 + bh + 5; y < h; y++) { p.put(Math.round(w * 0.84) - 1, y, hex("#120e1e")); p.put(Math.round(w * 0.84), y, hex("#120e1e")); }
     const INK = { s: hex("#36e2ff"), h: hex("#ff4f6d"), d: hex("#ff4f6d"), c: hex("#36e2ff") };
@@ -320,27 +244,71 @@ function ocean(p: Paint): void {
       p.put(x, y, SAND[SAND.length - 1 - Math.min(SAND.length - 1, Math.floor(t + dither(x, y)))]!);
     }
   }
-  // Seaweed swaying up from the floor.
-  const WEED = hexes(["#0d4a32", "#137044", "#1b8a52"]);
-  for (let i = 0; i < Math.max(5, Math.round(w / 18)); i++) {
-    const x0 = rng.int(w);
-    const tall = Math.round(h * (0.06 + rng.next() * (p.wide ? 0.22 : 0.12)));
-    const c = WEED[rng.int(WEED.length)]!;
-    const phase = rng.next() * 6;
-    for (let k = 0; k < tall; k++) {
-      const x = Math.round(x0 + Math.sin(k * 0.25 + phase) * 2);
-      p.put(x, floorY(x0) - k, c);
-      p.put(x + 1, floorY(x0) - k, c);
+  // A coral reef along the floor (seaweed sways and fish swim in scenery.ts).
+  reef(p, floorY);
+}
+
+/** Coral of a few kinds, packed along the sea floor: branches, brains, fans, tubes. */
+function reef(p: Paint, floorY: (x: number) => number): void {
+  const { w, h, rng } = p;
+  const PINK = hexes(["#7a1f4a", "#b8356a", "#ff6b9d"]);
+  const ORANGE = hexes(["#7a3510", "#c2581c", "#ff9f1c"]);
+  const PURPLE = hexes(["#3a1f6a", "#5b3aa0", "#9a7aff"]);
+  const TEAL = hexes(["#0f4a4a", "#17807a", "#3fd0b8"]);
+  const YELLOW = hexes(["#6a5410", "#b8901c", "#ffd166"]);
+  const kinds = [PINK, ORANGE, PURPLE, TEAL, YELLOW];
+  const scale = p.wide ? 1 : 0.7;
+  for (let x = rng.int(4); x < w; x += 5 + rng.int(9)) {
+    const base = floorY(x) + 1;
+    const c = kinds[rng.int(kinds.length)]!;
+    const kind = rng.int(4);
+    const size = Math.round((5 + rng.int(9)) * scale);
+    if (kind === 0) {
+      // Branching coral: a trunk that forks upward.
+      const grow = (bx: number, by: number, ang: number, len: number, depth: number): void => {
+        let gx = bx, gy = by;
+        for (let k = 0; k < len; k++) {
+          gx += Math.cos(ang); gy += Math.sin(ang);
+          p.put(Math.round(gx), Math.round(gy), c[depth > 1 ? 1 : 2]!);
+          p.put(Math.round(gx) + 1, Math.round(gy), c[0]!);
+        }
+        p.put(Math.round(gx), Math.round(gy) - 1, c[2]!);
+        if (depth > 0) {
+          grow(gx, gy, ang - 0.5 - rng.next() * 0.3, len * 0.7, depth - 1);
+          grow(gx, gy, ang + 0.5 + rng.next() * 0.3, len * 0.7, depth - 1);
+        }
+      };
+      grow(x, base, -Math.PI / 2, size * 0.5, 2);
+    } else if (kind === 1) {
+      // Brain coral: a dome with wavy grooves.
+      const r = Math.max(3, Math.round(size * 0.5));
+      for (let y = -r; y <= 0; y++) for (let dx = -r; dx <= r; dx++) {
+        if (dx * dx + y * y > r * r) continue;
+        const groove = Math.sin(dx * 1.3 + Math.sin(y * 1.1) * 2) > 0.5;
+        p.put(x + dx, base + y, groove ? c[0]! : c[(-y > r * 0.6 ? 2 : 1)]!);
+      }
+    } else if (kind === 2) {
+      // A sea fan: a flat lattice spreading from a short stem.
+      const r = size;
+      for (let y = 0; y < 3; y++) p.put(x, base - y, c[0]!);
+      for (let y = 3; y < r; y++) {
+        const half = Math.round(Math.sqrt(Math.max(0, r * r - (y - r) * (y - r))) * 0.7);
+        for (let dx = -half; dx <= half; dx++) {
+          if ((dx + y) % 3 === 0 || (dx - y) % 3 === 0 || Math.abs(dx) === half) p.put(x + dx, base - y, c[(y + dx) % 4 === 0 ? 2 : 1]!);
+        }
+      }
+    } else {
+      // Tube coral: a cluster of open pipes.
+      for (let k = 0; k < 3 + rng.int(3); k++) {
+        const tx = x + k * 2 - 2;
+        const tall = Math.max(2, Math.round(size * (0.4 + rng.next() * 0.6)));
+        for (let y = 0; y < tall; y++) p.put(tx, base - y, c[1]!);
+        p.put(tx, base - tall, c[2]!);
+      }
     }
   }
-  // A few fish, where there's room.
-  if (p.wide) {
-    const FISH = ["..XX..X", ".XXXXXX", "XXX.XX.", ".XXXXXX", "..XX..X"];
-    const COLORS = hexes(["#ff9f1c", "#ffd166", "#ff6b9d"]);
-    for (const [fx, fy] of [[0.8, 0.3], [0.86, 0.36], [0.76, 0.4], [0.08, 0.55]] as const) {
-      sprite(p, FISH, Math.round(w * fx), Math.round(h * fy), COLORS[rng.int(COLORS.length)]!);
-    }
-  }
+  // Sand ripples in front of the reef.
+  for (let x = 0; x < w; x++) if ((x * 7) % 11 === 0) p.put(x, Math.min(h - 1, floorY(x) + 3 + ((x >> 2) % 3)), hex("#4a3d28"));
 }
 
 function graveyard(p: Paint): void {
@@ -391,6 +359,7 @@ function graveyard(p: Paint): void {
     const sw = 4 + rng.int(2);
     const sh = 5 + rng.int(4);
     const base = hillY(x + (sw >> 1)) + 1;
+    (p.notes.graves ??= []).push([x + (sw >> 1), base - sh]);
     const cross = rng.next() < 0.3;
     if (cross) {
       for (let y = 0; y < sh + 2; y++) p.put(x + 2, base - y, STONE);
@@ -473,6 +442,7 @@ function haunted(p: Paint): void {
     const c = EYES[rng.int(EYES.length)]!;
     p.put(x, y, c);
     p.put(x + 3, y, c);
+    (p.notes.eyes ??= []).push({ x, y, back: hex("#0a0612") });
   }
   // Ghosts drifting in the sky (see-through), and one over the graves.
   const spots: [number, number][] = p.wide
@@ -535,18 +505,11 @@ function jungle(p: Paint): void {
   // Tiki torches at the edges.
   const POLE = hex("#4a3018");
   const BAND = hex("#2a1a0c");
-  const FLAME = hexes(["#ff4f1f", "#ff9f1c", "#ffd166", "#fff1c1"]);
   for (const tx of [Math.round(w * 0.04), Math.round(w * 0.96) - 2]) {
     const top = Math.round(h * 0.74);
     for (let y = top; y < h; y++) for (let dx = 0; dx < 3; dx++) p.put(tx + dx, y, (y - top) % 9 === 3 ? BAND : POLE);
     for (let dx = -1; dx < 4; dx++) p.put(tx + dx, top, BAND);
-    for (let y = 0; y < 9; y++) {
-      const half = Math.max(0, Math.round((9 - y) * 0.35 - (y < 2 ? 1 : 0)));
-      for (let dx = -half; dx <= half; dx++) {
-        const c = FLAME[Math.min(FLAME.length - 1, Math.floor((1 - Math.abs(dx) / (half + 1)) * 2 + (9 - y) / 9 + dither(dx, y)))]!;
-        p.put(tx + 1 + dx, top - 1 - (8 - y), c);
-      }
-    }
+    (p.notes.torches ??= []).push([tx + 1, top - 1]);
   }
 }
 
@@ -555,20 +518,7 @@ function arctic(p: Paint): void {
   gradient(p, hexes(["#020814", "#04102a", "#081a3a", "#0c2446"]));
   stars(p, 120, hexes(["#ffffff", "#cfe3ff"]), Math.round(h * 0.7));
 
-  // Aurora: curtains of light hanging over the mountains.
-  const AURORA = hexes(["#0c3a4a", "#137a64", "#2fd49a", "#8affc8"]);
-  const FRINGE = hex("#3a2470");
-  for (let x = 0; x < w; x++) {
-    const base = h * (0.32 + 0.06 * Math.sin(x * 0.03) + 0.03 * Math.sin(x * 0.071 + 1));
-    const tall = h * (0.16 + 0.05 * Math.sin(x * 0.05 + 2));
-    const curtain = 0.55 + 0.45 * Math.sin(x * 0.45) * Math.sin(x * 0.09);
-    for (let y = Math.floor(base - tall - 4); y < base; y++) {
-      const v = (1 - (base - y) / tall) * curtain;
-      if (y < base - tall) { if (dither(x, y) < 0.3) p.put(x, y, FRINGE); continue; }
-      if (v < 0.08 + dither(x, y) * 0.35) continue;
-      p.put(x, y, AURORA[Math.min(AURORA.length - 1, Math.floor(v * AURORA.length))]!);
-    }
-  }
+  // (The aurora ripples in scenery.ts.)
 
   // Two ranges of mountains with snowy peaks.
   for (const [body, cap, base, tall] of [["#1a2c44", "#cbd9ea", 0.78, 0.3], ["#0e1a2c", "#a8bcd4", 0.86, 0.22]] as const) {
@@ -655,6 +605,7 @@ function volcano(p: Paint): void {
     const ROCK = hex("#160a08");
     const LIT = hex("#3a160c");
     const crater = 5;
+    p.notes.crater = [cx, peak];
     for (let y = peak; y < h; y++) {
       const half = crater + (y - peak) * 1.1;
       for (let x = Math.round(cx - half); x <= cx + half; x++) p.put(x, y, x < cx - half + 2 || x > cx + half - 2 ? LIT : ROCK);
@@ -754,23 +705,9 @@ function sakura(p: Paint): void {
 }
 
 function terminal(p: Paint): void {
-  const { w, h, rng } = p;
+  const { w, h } = p;
+  // Black: the code rains down in scenery.ts.
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) p.put(x, y, [0, 0, 0]);
-  // Columns of glyphs raining down: a bright head, fading green tail.
-  const TAIL = hexes(["#c8ffd8", "#3cff7a", "#22c45a", "#16903f", "#0d5a28", "#08381a"]);
-  for (let x = 1; x < w - 3; x += 5) {
-    let y = -rng.int(h);
-    while (y < h) {
-      const len = 4 + rng.int(14);
-      for (let k = 0; k < len; k++) {
-        const gy = y + (len - 1 - k) * 7;
-        const shade = TAIL[Math.min(TAIL.length - 1, k === 0 ? 0 : 1 + Math.floor((k / len) * (TAIL.length - 1)))]!;
-        // A 3 x 5 glyph made of random bits (always a few lit).
-        for (let gyy = 0; gyy < 5; gyy++) for (let gx = 0; gx < 3; gx++) if (rng.next() < 0.5 || (gyy === 2 && gx === 1)) p.put(x + gx, gy + gyy, shade);
-      }
-      y += len * 7 + 10 + rng.int(h);
-    }
-  }
 }
 
 /** A random number between a and b from the scene's own generator. */
@@ -789,7 +726,7 @@ const SPARKLES: Record<Theme, { count: number; top: number; secs?: [number, numb
   space: { count: 14, top: 1 },
   neon: { count: 10, top: 0.6 },
   vegas: { count: 10, top: 0.45 },
-  ocean: { count: 12, top: 1 },
+  ocean: { count: 0, top: 1 },
   haunted: { count: 7, top: 0.9, secs: [10, 16], sprite: pixelSVG(GHOST, GHOST_PALETTE, 4) },
   jungle: { count: 16, top: 1, secs: [3, 6] },
   arctic: { count: 28, top: 0.9, secs: [6, 11] },
@@ -823,6 +760,7 @@ export function paintSpace(canvas: HTMLCanvasElement, twinkleLayer: HTMLElement)
     last = key;
     const scene = SCENES[theme];
     const rng = new Rng(20261115);
+    const notes: Notes = {};
     if (scene) {
       canvas.width = w;
       canvas.height = h;
@@ -833,6 +771,7 @@ export function paintSpace(canvas: HTMLCanvasElement, twinkleLayer: HTMLElement)
       scene({
         w, h, rng,
         wide: window.innerWidth >= 700,
+        notes,
         put(x, y, c) {
           if (x < 0 || y < 0 || x >= w || y >= h) return;
           const i = (y * w + x) * 4;
@@ -850,6 +789,7 @@ export function paintSpace(canvas: HTMLCanvasElement, twinkleLayer: HTMLElement)
       });
       ctx.putImageData(img, 0, 0);
     }
+    setMotionScene(theme, { w, h, wide: window.innerWidth >= 700, notes });
 
     // A few sparkles that move slowly (CSS, so reduced motion can stop them).
     const { count, top, secs = [4, 8], sprite: art } = SPARKLES[theme];
@@ -878,7 +818,9 @@ export function paintSpace(canvas: HTMLCanvasElement, twinkleLayer: HTMLElement)
 let layer: HTMLElement | null = null;
 let beatTimer = 0;
 
-const still = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** Motion switched off, or the device asks for less motion. */
+const still = () => document.documentElement.classList.contains("is-still") || reduced();
 
 /** React to the game: "small" for bets and new cards, "big" for all-ins and wins. */
 export function backdropBeat(size: "small" | "big"): void {
@@ -887,6 +829,7 @@ export function backdropBeat(size: "small" | "big"): void {
   root.classList.remove("beat-small", "beat-big");
   void root.offsetWidth; // Restart the animation if one is already playing.
   root.classList.add(`beat-${size}`);
+  motionBeat(size);
   clearTimeout(beatTimer);
   beatTimer = window.setTimeout(() => root.classList.remove("beat-small", "beat-big"), 1600);
 
@@ -962,7 +905,7 @@ export async function askForTilt(): Promise<void> {
 
 /** Turn tilting on or off. */
 export function setTilt(on: boolean): void {
-  on = on && !still();
+  on = on && !reduced();
   if (on === tilt.on || typeof window === "undefined") return;
   tilt.on = on;
   if (on) {
