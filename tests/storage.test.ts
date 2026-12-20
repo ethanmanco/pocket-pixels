@@ -12,6 +12,7 @@ describe("saved data", () => {
     const data = defaults();
     data.chips = 2345;
     data.muted = true;
+    data.loud = true;
     data.players = 3;
     data.stats = { handsPlayed: 12, handsWon: 4, biggestPot: 880, rebuys: 1, bestHand: { score: 99, name: "Flush, king high", cards: ["Kh", "Jh", "9h", "6h", "2h"] } };
     save(data, s);
@@ -27,7 +28,7 @@ describe("saved data", () => {
     const s = memory();
     s.setItem("pocket-pixels:v1", "{not json");
     expect(load(s)).toEqual(defaults());
-    s.setItem("pocket-pixels:v1", JSON.stringify({ chips: -50, players: 9, muted: "yes", stats: { handsPlayed: "lots", bestHand: { name: 3 } } }));
+    s.setItem("pocket-pixels:v1", JSON.stringify({ chips: -50, players: 9, muted: "yes", loud: 1, stats: { handsPlayed: "lots", bestHand: { name: 3 } } }));
     expect(load(s)).toEqual(defaults());
   });
 

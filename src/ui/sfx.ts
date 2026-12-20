@@ -15,6 +15,66 @@ export function isMuted(): boolean {
   return muted;
 }
 
+// ------------------------------------------------------------- silent switch
+// On iPhone, game sound follows the silent switch. Turning sound on with the
+// game's own button means "I want sound", so from then on it plays anyway:
+// newer iPhones have a setting for that (navigator.audioSession); older ones
+// play like a video does once a silent clip is playing.
+
+let loud = false;
+let silentClip: HTMLAudioElement | null = null;
+
+type AudioSessionLike = { type: string };
+const audioSession = () => (typeof navigator === "undefined" ? undefined : (navigator as Navigator & { audioSession?: AudioSessionLike }).audioSession);
+
+/** Play even with the silent switch on (true), or follow it (false). */
+export function setLoud(on: boolean): void {
+  loud = on;
+  const session = audioSession();
+  if (session) {
+    try {
+      session.type = on ? "playback" : "auto";
+    } catch {
+      // Not allowed here: sound just follows the switch.
+    }
+  } else if (!on) {
+    silentClip?.pause();
+  }
+}
+
+export function isLoud(): boolean {
+  return loud;
+}
+
+/** A tenth of a second of silence, as a WAV file. */
+function silence(): string {
+  const samples = 800;
+  const bytes = new Uint8Array(44 + samples);
+  const view = new DataView(bytes.buffer);
+  const text = (at: number, s: string) => [...s].forEach((ch, i) => view.setUint8(at + i, ch.charCodeAt(0)));
+  text(0, "RIFF"); view.setUint32(4, 36 + samples, true); text(8, "WAVE");
+  text(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, 8000, true); view.setUint32(28, 8000, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true);
+  text(36, "data"); view.setUint32(40, samples, true);
+  bytes.fill(128, 44);
+  return URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+}
+
+/** Older iPhones: keep a silent clip looping, which moves game sound past the switch. Needs a tap. */
+function playSilentClip(): void {
+  if (audioSession() || typeof Audio === "undefined") return;
+  try {
+    if (!silentClip) {
+      silentClip = new Audio(silence());
+      silentClip.loop = true;
+      silentClip.setAttribute("playsinline", "");
+    }
+    void silentClip.play().catch(() => {});
+  } catch {
+    silentClip = null;
+  }
+}
+
 /** The audio clock at the last tap, to spot a clock that has stopped. */
 let lastTap: { audio: number; wall: number } | null = null;
 
@@ -66,6 +126,7 @@ function stalled(c: AudioContext): boolean {
  */
 export function unlockAudio(): void {
   try {
+    if (loud && !muted) playSilentClip();
     if (ctx && (ctx.state === "closed" || stalled(ctx))) resetAudio();
     if (!ctx && !build()) return;
     const c = ctx!;
@@ -165,6 +226,21 @@ export const sfx = {
     tone(262, 0, 0.3, { vol: 0.08, to: 1046 });
     tone(392, 0.05, 0.3, { vol: 0.05, to: 1568 });
     noise(0, 0.28, 0.14, 180);
+  },
+  /** A strong starting hand: a quick twinkle, a lift-off for pocket aces. */
+  goodStart(rockets: boolean): void {
+    if (rockets) {
+      noise(0, 0.4, 0.1, 600);
+      tone(220, 0, 0.45, { type: "triangle", vol: 0.08, to: 1760 });
+    }
+    tone(1319, rockets ? 0.3 : 0, 0.06, { type: "triangle", vol: 0.06 });
+    tone(1760, rockets ? 0.37 : 0.07, 0.1, { type: "triangle", vol: 0.06 });
+  },
+  /** You made a hand: a short rising chime, higher for better hands (category 1 to 8). */
+  made(category: number): void {
+    const base = 523 * 2 ** (category / 12);
+    [1, 1.25, 1.5].forEach((m, i) => tone(base * m, i * 0.06, 0.08, { vol: 0.05 }));
+    tone(base * 2, 0.18, 0.18, { type: "triangle", vol: 0.06 });
   },
   /** A lucky hand at showdown: a longer, higher fanfare for rarer hands (tier 1 to 7). */
   lucky(tier: number): void {

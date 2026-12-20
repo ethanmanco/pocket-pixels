@@ -104,3 +104,35 @@ describe("sound", () => {
     expect(c.started).toBe(before);
   });
 });
+
+describe("silent switch", () => {
+  it("asks newer iPhones to play past the switch, and to follow it again when turned off", async () => {
+    const session = { type: "auto" };
+    vi.stubGlobal("navigator", { audioSession: session });
+    const s = await load();
+    s.setLoud(true);
+    expect(session.type).toBe("playback");
+    s.setLoud(false);
+    expect(session.type).toBe("auto");
+  });
+
+  it("on older iPhones plays a silent clip on the next tap once sound is turned on", async () => {
+    const played: string[] = [];
+    vi.stubGlobal("navigator", {});
+    URL.createObjectURL = () => "blob:silence";
+    vi.stubGlobal("Blob", class { constructor(public parts: unknown[]) {} });
+    vi.stubGlobal("Audio", class {
+      loop = false;
+      constructor(public src: string) {}
+      setAttribute() {}
+      play() { played.push(this.src); return Promise.resolve(); }
+      pause() {}
+    });
+    const s = await load();
+    s.unlockAudio();
+    expect(played).toHaveLength(0);
+    s.setLoud(true);
+    s.unlockAudio();
+    expect(played).toEqual(["blob:silence"]);
+  });
+});

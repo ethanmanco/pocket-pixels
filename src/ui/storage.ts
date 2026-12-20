@@ -27,6 +27,8 @@ export interface Saved {
   chips: number;
   stats: Stats;
   muted: boolean;
+  /** Sound was turned on by hand: play it even with the iPhone's silent switch on. */
+  loud: boolean;
   players: number;
   /** Your name at the table. */
   name: string;
@@ -45,7 +47,7 @@ export function emptyStats(): Stats {
 }
 
 export function defaults(): Saved {
-  return { chips: START_STACK, stats: emptyStats(), muted: false, players: 5, name: "", avatar: DEFAULT_AVATAR, level: "regular", theme: "space" };
+  return { chips: START_STACK, stats: emptyStats(), muted: false, loud: false, players: 5, name: "", avatar: DEFAULT_AVATAR, level: "regular", theme: "space" };
 }
 
 const count = (v: unknown, fallback: number) =>
@@ -63,6 +65,7 @@ export function load(storage: Pick<Storage, "getItem"> | null = safeStorage()): 
     return {
       chips: count(v.chips, d.chips),
       muted: v.muted === true,
+      loud: v.loud === true,
       name: typeof v.name === "string" ? v.name.replace(/[^A-Za-z0-9 ]/g, "").slice(0, 12) : "",
       avatar: isAvatarKey(v.avatar) ? v.avatar : DEFAULT_AVATAR,
       level: isLevel(v.level) ? v.level : "regular",
