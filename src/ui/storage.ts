@@ -37,8 +37,10 @@ export interface Saved {
   avatar: string;
   /** How well the bots play in solo games. */
   level: Level;
-  /** Space look, or the classic green table. */
+  /** The look of the table and backdrop. */
   theme: Theme;
+  /** The backdrop shifts as the phone tilts (or the mouse moves). */
+  tilt: boolean;
 }
 
 const KEY = "pocket-pixels:v1";
@@ -48,7 +50,7 @@ export function emptyStats(): Stats {
 }
 
 export function defaults(): Saved {
-  return { chips: START_STACK, stats: emptyStats(), muted: false, loud: false, players: 5, name: "", avatar: DEFAULT_AVATAR, level: "regular", theme: DEFAULT_THEME };
+  return { chips: START_STACK, stats: emptyStats(), muted: false, loud: false, players: 5, name: "", avatar: DEFAULT_AVATAR, level: "regular", theme: DEFAULT_THEME, tilt: true };
 }
 
 const count = (v: unknown, fallback: number) =>
@@ -71,6 +73,7 @@ export function load(storage: Pick<Storage, "getItem"> | null = safeStorage()): 
       avatar: isAvatarKey(v.avatar) ? v.avatar : DEFAULT_AVATAR,
       level: isLevel(v.level) ? v.level : "regular",
       theme: isTheme(v.theme) ? v.theme : DEFAULT_THEME,
+      tilt: v.tilt !== false,
       players: [2, 3, 4, 5].includes(v.players as number) ? (v.players as number) : d.players,
       stats: {
         handsPlayed: count(s.handsPlayed, 0),

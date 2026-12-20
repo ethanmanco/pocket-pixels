@@ -809,11 +809,15 @@ export function setBackdropTheme(t: Theme): void {
   redraw?.();
 }
 
+/** Extra backdrop on every side (CSS pixels), so tilting never shows its edge. Matches .space in style.css. */
+const BLEED = 16;
+
 export function paintSpace(canvas: HTMLCanvasElement, twinkleLayer: HTMLElement): void {
+  layer = twinkleLayer;
   let last = "";
   const draw = () => {
-    const w = Math.ceil(window.innerWidth / PX);
-    const h = Math.ceil(window.innerHeight / PX);
+    const w = Math.ceil((window.innerWidth + BLEED * 2) / PX);
+    const h = Math.ceil((window.innerHeight + BLEED * 2) / PX);
     const key = `${theme}:${w}x${h}`;
     if (key === last) return;
     last = key;
@@ -865,4 +869,109 @@ export function paintSpace(canvas: HTMLCanvasElement, twinkleLayer: HTMLElement)
   redraw = draw;
   draw();
   window.addEventListener("resize", draw);
+}
+
+// ------------------------------------------------- the backdrop comes alive
+// It answers the game (a pulse on bets and new cards, a flash and a gust of the
+// theme's own moving bits on all-ins and wins) and leans as the phone tilts.
+
+let layer: HTMLElement | null = null;
+let beatTimer = 0;
+
+const still = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** React to the game: "small" for bets and new cards, "big" for all-ins and wins. */
+export function backdropBeat(size: "small" | "big"): void {
+  if (still() || typeof document === "undefined") return;
+  const root = document.documentElement;
+  root.classList.remove("beat-small", "beat-big");
+  void root.offsetWidth; // Restart the animation if one is already playing.
+  root.classList.add(`beat-${size}`);
+  clearTimeout(beatTimer);
+  beatTimer = window.setTimeout(() => root.classList.remove("beat-small", "beat-big"), 1600);
+
+  // A gust of the theme's moving bits: ghosts swoop, embers fly, petals blow.
+  const { count, top, sprite: art } = SPARKLES[theme];
+  if (!layer || count === 0) return;
+  const n = size === "big" ? 12 : 4;
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement("i");
+    s.className = "is-burst";
+    s.style.left = `${(Math.random() * 96).toFixed(1)}%`;
+    s.style.top = `${(Math.random() * 100 * Math.max(top, 0.6)).toFixed(1)}%`;
+    s.style.animationDuration = `${size === "big" ? 1.8 : 1.3}s`;
+    s.style.animationDelay = `${(i * 0.05).toFixed(2)}s`;
+    if (art) s.innerHTML = art;
+    layer.append(s);
+    window.setTimeout(() => s.remove(), 2600);
+  }
+}
+
+// Tilt: how far the phone leans from where it's been held lately, -1 to 1 each
+// way. The resting point drifts toward the current angle, so a phone held at
+// any angle settles back to the middle.
+const tilt = { on: false, x: 0, y: 0, goalX: 0, goalY: 0, base: null as null | { x: number; y: number }, frame: 0 };
+const LEAN = 18; // degrees for a full lean
+
+function onOrient(e: DeviceOrientationEvent): void {
+  if (e.beta === null || e.gamma === null) return;
+  const angle = (screen.orientation?.angle ?? 0) % 360;
+  // Left-right and front-back, whichever way the screen is turned.
+  const [x, y] = angle === 90 ? [e.beta, -e.gamma] : angle === 270 || angle === -90 ? [-e.beta, e.gamma] : [e.gamma, e.beta];
+  if (!tilt.base) tilt.base = { x, y };
+  tilt.base.x += (x - tilt.base.x) * 0.01;
+  tilt.base.y += (y - tilt.base.y) * 0.01;
+  aim((x - tilt.base.x) / LEAN, (y - tilt.base.y) / LEAN);
+}
+
+function onPointer(e: PointerEvent): void {
+  if (e.pointerType !== "mouse") return;
+  aim((e.clientX / window.innerWidth - 0.5) * 1.2, (e.clientY / window.innerHeight - 0.5) * 1.2);
+}
+
+function aim(x: number, y: number): void {
+  tilt.goalX = Math.max(-1, Math.min(1, x));
+  tilt.goalY = Math.max(-1, Math.min(1, y));
+  if (!tilt.frame) tilt.frame = requestAnimationFrame(glide);
+}
+
+function glide(): void {
+  tilt.x += (tilt.goalX - tilt.x) * 0.12;
+  tilt.y += (tilt.goalY - tilt.y) * 0.12;
+  const root = document.documentElement.style;
+  root.setProperty("--tilt-x", tilt.x.toFixed(3));
+  root.setProperty("--tilt-y", tilt.y.toFixed(3));
+  const moving = Math.abs(tilt.goalX - tilt.x) + Math.abs(tilt.goalY - tilt.y) > 0.002;
+  tilt.frame = moving ? requestAnimationFrame(glide) : 0;
+}
+
+/** iPhones ask before sharing tilt, and only from a tap. */
+export function tiltNeedsAsking(): boolean {
+  const D = typeof DeviceOrientationEvent === "undefined" ? null : (DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> });
+  return typeof D?.requestPermission === "function";
+}
+
+/** Call from a tap. Resolves once the phone has said yes or no. */
+export async function askForTilt(): Promise<void> {
+  try {
+    await (DeviceOrientationEvent as unknown as { requestPermission: () => Promise<string> }).requestPermission();
+  } catch {
+    // Said no, or not from a tap: the backdrop just stays put.
+  }
+}
+
+/** Turn tilting on or off. */
+export function setTilt(on: boolean): void {
+  on = on && !still();
+  if (on === tilt.on || typeof window === "undefined") return;
+  tilt.on = on;
+  if (on) {
+    window.addEventListener("deviceorientation", onOrient);
+    window.addEventListener("pointermove", onPointer);
+  } else {
+    window.removeEventListener("deviceorientation", onOrient);
+    window.removeEventListener("pointermove", onPointer);
+    tilt.base = null;
+    aim(0, 0);
+  }
 }

@@ -26,7 +26,7 @@ import { pixelSVG } from "./pixels";
 import { isMuted, resetAudio, setLoud, setMuted, sfx, unlockAudio } from "./sfx";
 import { LocalSource, OnlineSource, type Opponent, type TableSource, type Update } from "./source";
 import { type Saved, START_STACK, type Theme, defaults, emptyStats, load, save } from "./storage";
-import { GHOST, GHOST_PALETTE, paintSpace, setBackdropTheme } from "./space";
+import { askForTilt, backdropBeat, GHOST, GHOST_PALETTE, paintSpace, setBackdropTheme, setTilt, tiltNeedsAsking } from "./space";
 import { paintTable, setTableTheme, tableSwatch } from "./table";
 import { THEMES, THEME_COLORS, THEME_NAMES, isTheme } from "./themes";
 import { devSeed, isFast, reducedMotion, sleep } from "./timing";
@@ -151,6 +151,15 @@ export class TableApp {
     twinkles.setAttribute("aria-hidden", "true");
     document.body.prepend(space, twinkles);
     paintSpace(space, twinkles);
+    // The backdrop leans with the phone. iPhones ask first, and only from a tap.
+    setTilt(this.saved.tilt);
+    if (this.saved.tilt && tiltNeedsAsking()) {
+      const ask = () => {
+        for (const type of ["click", "touchend"] as const) document.removeEventListener(type, ask, true);
+        if (this.saved.tilt) void askForTilt();
+      };
+      for (const type of ["click", "touchend"] as const) document.addEventListener(type, ask, true);
+    }
     // Everything on the table is scaled to its size: refit when that changes.
     this.fit();
     new ResizeObserver(() => {
@@ -418,6 +427,8 @@ export class TableApp {
             else if (seat && slot && (e.kind === "raise" || e.kind === "bet")) {
               this.fx.raise(seat, slot.getBoundingClientRect(), e.amount * 2 >= this.totalPot());
             }
+            if (pushes && e.allIn) backdropBeat("big");
+            else if (e.kind === "raise" || e.kind === "bet") backdropBeat("small");
           }
           break;
         }
@@ -435,6 +446,7 @@ export class TableApp {
           this.say(`${label}: ${cardList(e.cards)}.`);
           this.render();
           await this.flipBoard(before, this.shownBoard);
+          backdropBeat("small");
           this.newsOnBoard();
           break;
         }
@@ -455,12 +467,15 @@ export class TableApp {
             const kind = best ? luckyKind(best) : null;
             if (best && kind && !isFast()) {
               sfx.lucky(LUCKY[kind].tier);
+              backdropBeat("big");
               wait = Math.max(wait, this.fx.lucky(kind, best.cards, this.el.board.getBoundingClientRect(), !reducedMotion()));
             }
             await sleep(wait);
           }
-          if ((e.result.won[HUMAN] ?? 0) > 0) sfx.win();
-          else sfx.potSlide();
+          if ((e.result.won[HUMAN] ?? 0) > 0) {
+            sfx.win();
+            backdropBeat("big");
+          } else sfx.potSlide();
           await this.slideWinnings();
           this.pendingWin = null;
           this.render();
@@ -734,7 +749,11 @@ export class TableApp {
           <h3>Sound</h3>
           <button class="btn btn--small toggle" data-m="sound" aria-pressed="${!isMuted()}">${isMuted() ? "Off" : "On"}</button>
         </div>
-        <p class="menu-note menu-quick-note">iPhone on silent? Turn sound off and on and it plays anyway.</p>
+        <div class="menu-quick-item">
+          <h3>Tilt</h3>
+          <button class="btn btn--small toggle" data-m="tilt" aria-pressed="${this.saved.tilt}" aria-label="Tilt: the backdrop moves as you tilt your phone">${this.saved.tilt ? "On" : "Off"}</button>
+        </div>
+        <p class="menu-note menu-quick-note">iPhone on silent? Turn sound off and on to hear it.</p>
       </div>
       <div class="menu-groups">${this.menuGroups(confirmReset)}</div>
       <a class="rate" href="${REPO_URL}" target="_blank" rel="noopener">
@@ -776,6 +795,14 @@ export class TableApp {
       if (!b || b.disabled || !m.contains(b)) return;
       switch (b.dataset.m) {
         case "sound": this.toggleMute(); break;
+        case "tilt":
+          this.saved.tilt = !this.saved.tilt;
+          // Ask while this tap still counts as a tap.
+          if (this.saved.tilt && tiltNeedsAsking()) void askForTilt();
+          setTilt(this.saved.tilt);
+          this.persist();
+          this.renderMenu();
+          break;
         case "size":
           this.saved.players = Number(b.dataset.n);
           this.persist();

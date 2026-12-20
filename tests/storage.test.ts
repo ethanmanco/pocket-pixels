@@ -53,4 +53,14 @@ describe("saved data", () => {
     s.setItem("pocket-pixels:v1", JSON.stringify({ theme: "disco" }));
     expect(load(s).theme).toBe("neon");
   });
+
+  it("has tilt on unless it was turned off", () => {
+    expect(defaults().tilt).toBe(true);
+    const s = new Map<string, string>();
+    const store = { getItem: (k: string) => s.get(k) ?? null, setItem: (k: string, v: string) => void s.set(k, v) };
+    store.setItem("pocket-pixels:v1", JSON.stringify({ chips: 500 }));
+    expect(load(store).tilt).toBe(true);
+    store.setItem("pocket-pixels:v1", JSON.stringify({ tilt: false }));
+    expect(load(store).tilt).toBe(false);
+  });
 });

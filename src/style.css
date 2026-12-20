@@ -534,7 +534,49 @@ svg { display: block; }
 .name-form .menu-section { display: block; border-top: 0; padding-bottom: 0; }
 
 /* ------------------------------------------------------------------ space backdrop */
-.space { position: fixed; inset: 0; width: 100vw; height: 100lvh; z-index: -2; image-rendering: pixelated; }
+/* The backdrop has 16px to spare on each side (BLEED in space.ts) so it can lean with the phone. */
+.space {
+  position: fixed; top: -16px; left: -16px; width: calc(100vw + 32px); height: calc(100lvh + 32px); z-index: -2; image-rendering: pixelated;
+  transform: translate(calc(var(--tilt-x, 0) * -14px), calc(var(--tilt-y, 0) * -14px));
+}
+/* The moving bits sit nearer, so they lean further: it reads as depth. */
+.twinkles { transform: translate(calc(var(--tilt-x, 0) * -26px), calc(var(--tilt-y, 0) * -26px)); }
+.felt-life { transform: translate(calc(var(--tilt-x, 0) * 8px), calc(var(--tilt-y, 0) * 8px)); }
+/* The backdrop answers the game (backdropBeat in space.ts). Each theme can set its own flash. */
+html.beat-small .space { animation: beat-small 0.8s ease-out; }
+html.beat-big .space { animation: beat-big 1.4s ease-out; }
+@keyframes beat-small { 0%, 100% { filter: none; } 25% { filter: var(--beat-small); } }
+@keyframes beat-big {
+  0%, 100% { filter: none; translate: 0 0; }
+  8% { filter: var(--beat-big); translate: 0 -4px; }
+  16% { translate: 0 3px; }
+  24% { translate: 0 0; }
+  45% { filter: var(--beat-small); }
+}
+:root { --beat-small: brightness(1.25); --beat-big: brightness(1.6) saturate(1.3); }
+html[data-theme="neon"] { --beat-small: brightness(1.3) saturate(1.3); --beat-big: brightness(1.7) saturate(1.8); }
+html[data-theme="space"] { --beat-big: brightness(1.8) hue-rotate(-20deg); }
+html[data-theme="vegas"] { --beat-big: brightness(1.9) saturate(1.5); }
+html[data-theme="ocean"] { --beat-big: brightness(1.6) hue-rotate(-15deg); }
+/* Lightning over the graveyard. */
+html[data-theme="haunted"] { --beat-small: brightness(1.4) grayscale(0.4); --beat-big: brightness(2.6) grayscale(0.7); }
+html[data-theme="jungle"] { --beat-big: brightness(1.8) saturate(1.4); }
+/* The aurora shifts color. */
+html[data-theme="arctic"] { --beat-small: hue-rotate(25deg) brightness(1.2); --beat-big: hue-rotate(70deg) brightness(1.6); }
+html[data-theme="desert"] { --beat-big: brightness(1.6) saturate(1.5) sepia(0.2); }
+/* The volcano erupts. */
+html[data-theme="volcano"] { --beat-small: brightness(1.4) saturate(1.3); --beat-big: brightness(2) saturate(1.7) sepia(0.25); }
+html[data-theme="sakura"] { --beat-big: brightness(1.5) saturate(1.4) hue-rotate(-10deg); }
+/* A glitch on the screen. */
+html[data-theme="terminal"] { --beat-small: brightness(1.5); --beat-big: brightness(2) hue-rotate(50deg); }
+html[data-theme="terminal"].beat-big .space { animation-timing-function: steps(4, end); }
+/* A gust: these play once, quickly. */
+.twinkles i.is-burst { animation-iteration-count: 1; animation-fill-mode: both; }
+@media (prefers-reduced-motion: reduce) {
+  .space, .twinkles, .felt-life { transform: none; }
+  html.beat-small .space, html.beat-big .space { animation: none; }
+  .twinkles i.is-burst { display: none; }
+}
 /* Effects over the table (ui/effects.ts) and the lucky hand's name. */
 .fx { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 20; pointer-events: none; image-rendering: pixelated; }
 .fx-banner {
