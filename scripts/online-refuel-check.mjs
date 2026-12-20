@@ -42,6 +42,7 @@ while (!broke && Date.now() - t0 < 120_000) {
   for (const p of [a, b]) {
     const s = await state(p);
     if (s.stack === "0" && / wins /.test(s.log) && !/^You /.test(s.log) && !/Split/.test(s.log)) { broke = p; break; }
+    await p.page.click('[data-open="raise"]:not(:disabled)').catch(() => {});
     const shove = await p.page.$('.controls [data-preset="all"]');
     if (shove) {
       await shove.click();

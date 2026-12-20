@@ -2,9 +2,10 @@
 // phone, or a table on the server), animates cards and chips, plays sounds,
 // keeps your stats, and passes your moves back to the source.
 //
-// Layout, top to bottom: opponents along the top arc (with their bets below
-// them), the board and pot in the middle, your bet, then you. You are always
-// seat 0 on screen.
+// Layout, top to bottom: opponents along the top arc, each in a column of its
+// own with its bet below it, then the board, the pot, your bet, and you. Every
+// part has its own space, and one scale fits them all to the screen (layout.ts),
+// so nothing covers anything else. You are always seat 0 on screen.
 
 import { type Card, cardCode, parseCard, rankName, sameCard } from "../engine/cards";
 import { LEVELS, LEVEL_NAMES } from "../engine/brain";
@@ -14,8 +15,10 @@ import { type SeatView, type TableView, viewBetweenHands } from "../engine/view"
 import { type RoomView, isValidCode, randomCode } from "../online/protocol";
 import { AVATAR_CHOICES, AVATAR_GROUPS, avatarBg, avatarName, avatarSVG } from "./avatars";
 import { cardBackEl, cardEl, cardList, emptySlotEl } from "./cards";
+import { type SizeKey, sizeChoices, stepBet } from "./bet-sizes";
 import { chipsSVG, pileColumns, stackColumn } from "./chips";
 import { DOWNLOAD_ICON, initInstall } from "./install";
+import { chipScaleFor, fitTable } from "./layout";
 import { flipIn, slide } from "./motion";
 import { pixelSVG } from "./pixels";
 import { isMuted, setMuted, sfx, unlockAudio } from "./sfx";
@@ -31,26 +34,6 @@ const HUMAN = 0;
 
 export type Mode = { kind: "local"; roster: Opponent[] } | { kind: "online"; code: string };
 
-/**
- * Where an opponent sits in the top area: x in percent of the width, y in
- * pixels from the top (seat's top edge), and the center of its bet (bx %, by px).
- */
-interface Slot { x: number; y: number; bx: number; by: number }
-
-// Opponents sit clockwise from your left. One layout per table size.
-const OPPONENT_SLOTS: Record<number, Slot[]> = {
-  1: [{ x: 50, y: 18, bx: 50, by: 138 }],
-  2: [{ x: 32, y: 18, bx: 32, by: 138 }, { x: 68, y: 18, bx: 68, by: 138 }],
-  3: [{ x: 15, y: 56, bx: 15, by: 170 }, { x: 50, y: 16, bx: 50, by: 134 }, { x: 85, y: 56, bx: 85, by: 170 }],
-  4: [
-    { x: 14, y: 56, bx: 14, by: 170 }, { x: 37, y: 16, bx: 37, by: 134 },
-    { x: 63, y: 16, bx: 63, by: 134 }, { x: 86, y: 56, bx: 86, by: 170 },
-  ],
-};
-
-/** Screen pixels per chip-art pixel: 3 on phones, 4 on big screens (CSS --chip-scale). */
-const chipScale = () => Number(getComputedStyle(document.documentElement).getPropertyValue("--chip-scale")) || 3;
-
 const ICONS = {
   soundOn: ["....X.....", "...XX..X..", "XXXXX...X.", "XXXXX.X.X.", "XXXXX.X.X.", "XXXXX...X.", "...XX..X..", "....X....."],
   soundOff: ["....X.....", "...XX.....", "XXXXX.X.X.", "XXXXX..X..", "XXXXX.X.X.", "XXXXX.....", "...XX.....", "....X....."],
@@ -60,7 +43,6 @@ const ICONS = {
 const icon = (rows: string[]) => pixelSVG(rows, { X: "currentColor" }, 3, "icon");
 
 const fmt = (n: number) => n.toLocaleString("en-US");
-const round5 = (n: number) => Math.round(n / 5) * 5;
 /** Names from the server are already letters, digits and spaces; escape anyway. */
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const REPO_URL = "https://github.com/ethanmanco/pocket-pixels";
@@ -93,6 +75,10 @@ export class TableApp {
   private pendingWin: number[] | null = null;
   private message = "";
   private raiseTo = 0;
+  /** Choosing how much to bet or raise (the second step of the controls). */
+  private sizing = false;
+  /** Screen pixels per chip-art pixel, set with the table's scale. */
+  private chipScale = 3;
   private turnKey = "";
   private turnDeadline: number | null = null;
   private sentAction = false;
@@ -133,7 +119,7 @@ export class TableApp {
       <p class="log" aria-hidden="true"></p>
       <p class="sr-only" role="status" aria-live="polite"></p>
       <footer class="controls" aria-label="Your actions"></footer>
-      <p class="keys" aria-hidden="true">Keys: F fold, C check or call, R raise, A all in, N next hand</p>
+      <p class="keys" aria-hidden="true">Keys: F fold, C check or call, R bet or raise, A all in, N next hand. Choosing an amount: up, down, Enter, Esc</p>
       <dialog class="menu" aria-labelledby="menu-title"></dialog>`;
     const q = <T extends HTMLElement = HTMLElement>(s: string) => root.querySelector<T>(s)!;
     this.el = {
@@ -152,15 +138,11 @@ export class TableApp {
     twinkles.setAttribute("aria-hidden", "true");
     document.body.prepend(space, twinkles);
     paintSpace(space, twinkles);
-    // Seat positions depend on the table's height: redraw when it changes.
-    let lastHeight = 0;
+    // Everything on the table is scaled to its size: refit when that changes.
+    this.fit();
     new ResizeObserver(() => {
-      const h = this.el.upper.clientHeight;
-      if (h !== lastHeight) {
-        lastHeight = h;
-        this.render();
-      }
-    }).observe(this.el.upper);
+      if (this.fit()) this.render();
+    }).observe(this.el.felt);
 
     // Browsers only start audio after a tap.
     for (const type of ["pointerdown", "keydown"] as const) document.addEventListener(type, unlockAudio);
@@ -182,6 +164,25 @@ export class TableApp {
     } catch {
       // Storage blocked: nothing to show.
     }
+  }
+
+  /** Scale the table's contents to the space inside its rails. True if anything changed. */
+  private fit(): boolean {
+    const felt = this.el.felt;
+    const css = getComputedStyle(felt);
+    const pad = (side: string) => parseFloat(css.getPropertyValue(`padding-${side}`)) || 0;
+    const width = felt.clientWidth - pad("left") - pad("right");
+    const height = felt.clientHeight - pad("top") - pad("bottom");
+    if (width < 10 || height < 10) return false;
+    const { unit, wide, compact } = fitTable(width, height);
+    const key = `${unit.toFixed(3)}px`;
+    if (felt.style.getPropertyValue("--u") === key && felt.classList.contains("is-wide") === wide
+      && felt.classList.contains("is-compact") === compact) return false;
+    felt.style.setProperty("--u", key);
+    felt.classList.toggle("is-wide", wide);
+    felt.classList.toggle("is-compact", compact);
+    this.chipScale = chipScaleFor(unit, window.devicePixelRatio);
+    return true;
   }
 
   start(): void {
@@ -225,7 +226,7 @@ export class TableApp {
     src.start((u) => this.enqueue(u));
   }
 
-  /** Desktop shortcuts: F fold, C check or call, R raise or bet, A all in, N next hand. */
+  /** Desktop shortcuts, listed under the controls. While choosing an amount: up, down and Esc too. */
   private onKey(e: KeyboardEvent): void {
     if (e.ctrlKey || e.metaKey || e.altKey || this.el.menu.open) return;
     const target = e.target as HTMLElement | null;
@@ -238,10 +239,13 @@ export class TableApp {
       return true;
     };
     switch (e.key.toLowerCase()) {
-      case "f": click('[data-act="fold"]'); break;
-      case "c": if (!click('[data-act="check"]')) click('[data-act="call"]'); break;
-      case "r": click('[data-act="raise"]'); break;
-      case "a": click('[data-preset="all"]'); break;
+      case "f": this.closeSizing(); click('[data-act="fold"]'); break;
+      case "c": this.closeSizing(); if (!click('[data-act="check"]')) click('[data-act="call"]'); break;
+      case "r": click('[data-open="raise"]'); break;
+      case "a": click('[data-open="raise"]'); click('[data-preset="all"]'); break;
+      case "arrowup": click('[data-step="1"]'); break;
+      case "arrowdown": click('[data-step="-1"]'); break;
+      case "escape": click('[data-open="back"]'); break;
       case "n": click('[data-do="next"]') || click('[data-do="rebuy"]'); break;
     }
   }
@@ -340,7 +344,8 @@ export class TableApp {
       const key = `${h.number}:${h.street}:${h.currentBet}`;
       if (key !== this.turnKey) {
         this.turnKey = key;
-        this.raiseTo = legal.minRaiseTo;
+        this.sizing = false;
+        this.raiseTo = legal.canRaise ? this.choices(legal)[0]!.to : 0;
         sfx.turn();
       }
     }
@@ -441,6 +446,7 @@ export class TableApp {
   private act(action: Action): void {
     if (!this.view.legal || this.animating || this.sentAction) return;
     this.sentAction = true;
+    this.sizing = false;
     this.source?.act(action);
     this.renderControls();
   }
@@ -893,15 +899,13 @@ export class TableApp {
     const showdown = !!result?.showdown && !this.holdReveal;
     const mark = (c: Card) => (showdown ? (winCards.some((w) => sameCard(w, c)) ? "is-win" : "is-dim") : "");
 
-    // Seats and bets
-    const slots = OPPONENT_SLOTS[Math.max(1, v.seats.length - 1)] ?? OPPONENT_SLOTS[4]!;
-    // Slot heights are designed for a 196px top area: squeeze them on short
-    // screens and spread them out on big ones.
-    const k = Math.min(1.7, (this.el.upper.clientHeight || 196) / 196);
-    const upper: HTMLElement[] = [];
+    // Seats and bets: one column per opponent, clockwise from your left, with
+    // the bet in its own space under the seat.
+    const spots: HTMLElement[] = [];
     const newBets: [HTMLElement, number][] = [];
     this.el.me.replaceChildren();
     this.el.myBet.replaceChildren();
+    const others = v.seats.length - 1;
     for (const p of v.seats) {
       const seatEl = this.seatEl(p, winners.has(p.id), mark);
       const betEl = this.betEl(p.id);
@@ -909,25 +913,20 @@ export class TableApp {
         this.el.me.replaceChildren(seatEl);
         if (betEl) this.el.myBet.replaceChildren(betEl);
       } else {
-        const slot = slots[p.id - 1]!;
-        seatEl.style.left = `${slot.x}%`;
-        seatEl.style.top = `${Math.round(slot.y * k)}px`;
-        upper.push(seatEl);
-        if (betEl) {
-          betEl.classList.add("bet--placed");
-          betEl.style.left = `${slot.bx}%`;
-          betEl.style.top = `${Math.round(slot.by * k)}px`;
-          upper.push(betEl);
-        }
+        const spot = document.createElement("div");
+        // The outer seats sit a little lower, following the table's curve.
+        const outer = others >= 3 && (p.id === 1 || p.id === others);
+        spot.className = outer ? "spot spot--outer" : "spot";
+        const betSlot = document.createElement("div");
+        betSlot.className = "bet-slot";
+        if (betEl) betSlot.append(betEl);
+        spot.append(seatEl, betSlot);
+        spots.push(spot);
       }
       if (betEl && (this.bets[p.id] ?? 0) > (this.drawnBets[p.id] ?? 0)) newBets.push([betEl, p.id]);
     }
-    this.el.upper.replaceChildren(...upper);
-    // Bets sit just below their player's seat, whatever size the seats are drawn at.
-    for (const betEl of this.el.upper.querySelectorAll<HTMLElement>(".bet--placed")) {
-      const seatEl = this.seatNode(Number(betEl.dataset.seat));
-      if (seatEl) betEl.style.top = `${seatEl.offsetTop + seatEl.offsetHeight + betEl.offsetHeight / 2 + 4}px`;
-    }
+    this.el.upper.style.setProperty("--spots", String(Math.max(1, spots.length)));
+    this.el.upper.replaceChildren(...spots);
     this.drawnBets = [...this.bets];
     if (!reducedMotion()) {
       for (const [betEl, seat] of newBets) {
@@ -952,7 +951,7 @@ export class TableApp {
     const finished = h?.street === "complete" && this.pendingWin === null;
     const pot = h && !finished ? committed - pending : 0;
     this.el.pot.innerHTML = pot > 0
-      ? `<span class="pot-amount">Pot ${fmt(pot)}</span>${chipsSVG(pileColumns(pot, 6, 6), chipScale())}`
+      ? `<span class="pot-amount">Pot ${fmt(pot)}</span>${chipsSVG(pileColumns(pot, 6, 5), this.chipScale)}`
       : "";
     this.el.pot.setAttribute("aria-label", pot > 0 ? `Pot ${fmt(pot)}` : "");
 
@@ -963,9 +962,9 @@ export class TableApp {
     const amount = this.bets[seat] ?? 0;
     if (amount <= 0) return null;
     const el = document.createElement("div");
-    el.className = "bet";
+    el.className = amount >= 10_000 ? "bet bet--long" : "bet";
     el.dataset.seat = String(seat);
-    el.innerHTML = `${chipsSVG([stackColumn(amount, 4)], chipScale())}<span class="bet-amount">${fmt(amount)}</span>`;
+    el.innerHTML = `${chipsSVG([stackColumn(amount, 4)], this.chipScale)}<span class="bet-amount">${fmt(amount)}</span>`;
     return el;
   }
 
@@ -980,7 +979,7 @@ export class TableApp {
       el.className = "seat seat--opp seat--open";
       el.setAttribute("role", "group");
       el.setAttribute("aria-label", "Open seat");
-      el.innerHTML = `<div class="seat-top"><div class="avatar avatar--open" aria-hidden="true"></div></div><div class="seat-info" aria-hidden="true"><span class="name">Open</span></div>`;
+      el.innerHTML = `<div class="seat-face" aria-hidden="true"><div class="avatar avatar--open"></div></div><div class="seat-info" aria-hidden="true"><span class="name">Open</span></div>`;
       return el;
     }
 
@@ -1012,19 +1011,17 @@ export class TableApp {
     const key = this.avatars[p.id] ?? "you";
     const avatar = `<div class="avatar" style="--c:${avatarBg(key)}" aria-hidden="true">${avatarSVG(key)}</div>`;
     const timer = toAct && this.turnDeadline !== null ? '<span class="timer" aria-hidden="true"><i></i></span>' : "";
-    const extras = `
-      ${h?.dealer === p.id ? '<span class="dealer" aria-hidden="true">D</span>' : ""}
-      ${tag && !isMe ? `<span class="tag" aria-hidden="true">${tag}</span>` : ""}
-      ${thinking ? '<span class="thinking" aria-hidden="true"><i></i><i></i><i></i></span>' : ""}
-      ${timer}`;
+    const dealer = h?.dealer === p.id ? '<span class="dealer" aria-hidden="true">D</span>' : "";
+    // One line above an opponent: their last move, or dots while they think.
+    const status = thinking ? '<span class="thinking"><i></i><i></i><i></i></span>' : tag ? `<span class="tag">${tag}</span>` : "";
     const info = `
       <div class="seat-info" aria-hidden="true">
         <span class="name">${esc(name)}</span>
         <span class="stack">${fmt(stack)}</span>
       </div>`;
     el.innerHTML = isMe
-      ? `<div class="seat-cards"></div><div class="seat-side"><div class="seat-id">${avatar}${info}</div></div>${extras}`
-      : `<div class="seat-top">${avatar}<div class="seat-cards"></div></div>${info}${extras}`;
+      ? `<div class="seat-cards"></div><div class="seat-side"><div class="seat-id">${avatar}${info}${dealer}</div></div>${timer}`
+      : `<div class="seat-status" aria-hidden="true">${status}</div><div class="seat-face">${avatar}${dealer}</div>${info}<div class="seat-cards"></div>${timer}`;
 
     const cards = el.querySelector<HTMLElement>(".seat-cards")!;
     if (isMe && h && p.hole.length && p.status === "folded") {
@@ -1074,8 +1071,11 @@ export class TableApp {
     const online = this.online;
     const room = this.room;
 
+    const sizing = !!legal?.canRaise && this.sizing;
+    c.closest("#app")?.classList.toggle("is-sizing", sizing);
+
     const shell = (quick: string, note: string, row: string) => {
-      c.innerHTML = `<div class="row row--quick">${quick}</div><p class="controls-note">${note}</p><div class="row">${row}</div>`;
+      c.innerHTML = `<p class="controls-note">${note}</p>${quick ? `<div class="row row--quick">${quick}</div>` : ""}<div class="row row--main">${row}</div>`;
     };
     const wire = () =>
       c.querySelectorAll<HTMLButtonElement>("button[data-do]").forEach((b) => {
@@ -1099,7 +1099,7 @@ export class TableApp {
           }
         };
       });
-    const disabledRow = '<button class="btn" disabled>Fold</button><button class="btn" disabled>Check</button><button class="btn" disabled>Raise</button>';
+    const disabledRow = ["Fold", "Check", "Raise"].map((t) => `<button class="btn" disabled>${label(t)}</button>`).join("");
 
     // Online, before the table has answered.
     if (online && !this.joined) {
@@ -1161,70 +1161,134 @@ export class TableApp {
       return;
     }
 
-    this.raiseTo = Math.min(Math.max(this.raiseTo, legal.minRaiseTo), legal.maxRaiseTo);
-    const word = legal.isBet ? "Bet" : "Raise to";
-    const raiseLabel = () => label(this.raiseTo === legal.maxRaiseTo ? "All in" : word, this.raiseTo);
-    const callIsAllIn = legal.toCall === (me?.stack ?? 0);
-
-    c.innerHTML = `
-      <div class="row row--quick">${legal.canRaise ? `
-        <button class="btn btn--small" data-preset="min">Min</button>
-        <button class="btn btn--small" data-preset="half">1/2 pot</button>
-        <button class="btn btn--small" data-preset="pot">Pot</button>
-        <button class="btn btn--small" data-preset="all">All in</button>` : ""}
-      </div>
-      <div class="row row--slider">${legal.canRaise ? `
-        <input type="range" class="slider" min="${legal.minRaiseTo}" max="${legal.maxRaiseTo}" step="1" value="${this.raiseTo}" aria-label="Raise amount">` : ""}
-        ${online && this.turnDeadline !== null ? '<span class="turn-left" aria-hidden="true"></span>' : ""}
-      </div>
-      <div class="row">
-        <button class="btn btn--fold" data-act="fold" ${legal.canCheck ? "disabled" : ""}>Fold</button>
-        <button class="btn btn--call" data-act="${legal.canCheck ? "check" : "call"}">${
-          legal.canCheck ? "Check" : label(callIsAllIn ? "All in" : "Call", legal.toCall)
-        }</button>
-        <button class="btn btn--raise" data-act="raise" ${legal.canRaise ? "" : "disabled"}>${legal.canRaise ? raiseLabel() : "Raise"}</button>
-      </div>`;
-
-    const raiseBtn = c.querySelector<HTMLButtonElement>('[data-act="raise"]')!;
-    const slider = c.querySelector<HTMLInputElement>(".slider");
-    const setTo = (to: number) => {
-      this.raiseTo = to;
-      if (slider) slider.value = String(to);
-      raiseBtn.innerHTML = raiseLabel();
-    };
-    slider?.addEventListener("input", () => {
-      const val = Number(slider.value);
-      // Snap to multiples of 5, but keep both ends reachable.
-      setTo(val >= legal.maxRaiseTo ? legal.maxRaiseTo : Math.max(legal.minRaiseTo, round5(val)));
-    });
-    c.querySelectorAll<HTMLButtonElement>("[data-preset]").forEach((b) => {
-      b.onclick = () => setTo(this.presetTo(b.dataset.preset as "min" | "half" | "pot" | "all", legal));
-    });
-    c.querySelectorAll<HTMLButtonElement>("[data-act]").forEach((b) => {
-      b.onclick = () => {
-        const kind = b.dataset.act!;
-        if (kind === "raise") this.act({ type: "raise", to: this.raiseTo });
-        else this.act({ type: kind as "fold" | "check" | "call" });
-      };
-    });
+    if (sizing) this.renderSizing(legal!);
+    else this.renderMoves(legal);
     this.renderTimer();
   }
 
-  private presetTo(kind: "min" | "half" | "pot" | "all", legal: LegalActions): number {
-    const h = this.view.hand!;
-    const pot = this.view.seats.reduce((s, p) => s + p.committed, 0);
-    const afterCall = pot + legal.toCall;
-    let to: number;
-    if (kind === "min") to = legal.minRaiseTo;
-    else if (kind === "all") to = legal.maxRaiseTo;
-    else to = h.currentBet + round5(afterCall * (kind === "half" ? 0.5 : 1));
-    return Math.min(Math.max(to, legal.minRaiseTo), legal.maxRaiseTo);
+  /** Step one: fold, check or call, or go on to choose a bet. Each says what it does. */
+  private renderMoves(legal: LegalActions): void {
+    const c = this.el.controls;
+    const me = this.view.seats[HUMAN]!;
+    const allInCall = !legal.canCheck && legal.toCall === me.stack;
+    const note = legal.canCheck
+      ? legal.isBet ? "No bets yet. You can check for free." : "Nothing more to pay. You can check for free."
+      : allInCall ? `Calling takes your last ${fmt(legal.toCall)} chips.`
+      : `Pay ${fmt(legal.toCall)} to stay in. ${fmt(this.totalPot())} to win.`;
+    c.innerHTML = `
+      <p class="controls-note"><span>${note}</span>${this.turnLeft()}</p>
+      <div class="row row--main">
+        <button class="btn btn--fold" data-act="fold" ${legal.canCheck ? "disabled" : ""}>${label("Fold", legal.canCheck ? "No need" : "Give up")}</button>
+        ${legal.canCheck
+          ? `<button class="btn btn--call" data-act="check">${label("Check", "Free")}</button>`
+          : `<button class="btn btn--call" data-act="call">${label("Call", allInCall ? "All in" : "Stay in", legal.toCall)}</button>`}
+        <button class="btn btn--raise" data-open="raise" ${legal.canRaise ? "" : "disabled"}>${label(legal.isBet ? "Bet" : "Raise", !legal.canRaise ? "Not now" : legal.isBet ? "Add chips" : "Bet more")}</button>
+      </div>`;
+    c.querySelectorAll<HTMLButtonElement>("[data-act]").forEach((b) => {
+      b.onclick = () => this.act({ type: b.dataset.act as "fold" | "check" | "call" });
+    });
+    c.querySelector<HTMLButtonElement>('[data-open="raise"]')!.onclick = () => {
+      this.sizing = true;
+      this.renderControls();
+      c.querySelector<HTMLButtonElement>('[data-act="raise"]')?.focus({ preventScroll: true });
+    };
+  }
+
+  /** Step two: pick a size, fine-tune it with minus and plus, confirm. */
+  private renderSizing(legal: LegalActions): void {
+    const c = this.el.controls;
+    const me = this.view.seats[HUMAN]!;
+    const choices = this.choices(legal);
+    c.innerHTML = `
+      <div class="row row--amount">
+        <button class="btn btn--step" data-step="-1" aria-label="Less">-</button>
+        <p class="amount" aria-live="polite"><b></b><span></span></p>
+        <button class="btn btn--step" data-step="1" aria-label="More">+</button>
+      </div>
+      <div class="row row--sizes" role="group" aria-label="Bet size">${choices.map((s) => `
+        <button class="btn btn--size" data-preset="${s.key}"><span class="btn-sub">${s.name}</span><span class="btn-amount">${fmt(s.to)}</span></button>`).join("")}
+      </div>
+      <div class="row row--confirm">
+        <button class="btn btn--back" data-open="back">Back</button>
+        <button class="btn btn--raise" data-act="raise"></button>
+        ${this.turnLeft()}
+      </div>`;
+
+    const confirm = c.querySelector<HTMLButtonElement>('[data-act="raise"]')!;
+    const [amount, left] = [c.querySelector<HTMLElement>(".amount b")!, c.querySelector<HTMLElement>(".amount span")!];
+    const steps = [...c.querySelectorAll<HTMLButtonElement>("[data-step]")];
+    const setTo = (to: number) => {
+      this.raiseTo = Math.min(Math.max(to, legal.minRaiseTo), legal.maxRaiseTo);
+      const all = this.raiseTo === legal.maxRaiseTo;
+      const word = legal.isBet ? "Bet" : "Raise to";
+      amount.textContent = fmt(this.raiseTo);
+      left.textContent = all ? "All your chips" : `${fmt(me.stack + me.streetBet - this.raiseTo)} left after`;
+      confirm.textContent = all ? `All in ${fmt(this.raiseTo)}` : `${word} ${fmt(this.raiseTo)}`;
+      steps[0]!.disabled = this.raiseTo <= legal.minRaiseTo;
+      steps[1]!.disabled = all;
+      c.querySelectorAll<HTMLButtonElement>("[data-preset]").forEach((b) => {
+        b.setAttribute("aria-pressed", String(choices.find((s) => s.key === b.dataset.preset)?.to === this.raiseTo));
+      });
+    };
+    setTo(this.raiseTo);
+
+    for (const b of steps) {
+      const step = () => setTo(stepBet(this.raiseTo, Number(b.dataset.step) as 1 | -1, legal, this.view.bigBlind));
+      // Hold to keep going.
+      let timer = 0;
+      let held = false;
+      const stop = () => clearTimeout(timer);
+      const repeat = () => {
+        if (!b.isConnected || b.disabled) return;
+        held = true;
+        step();
+        timer = window.setTimeout(repeat, 110);
+      };
+      b.onpointerdown = () => {
+        held = false;
+        stop();
+        timer = window.setTimeout(repeat, 420);
+      };
+      b.onpointerup = b.onpointerleave = b.onpointercancel = stop;
+      b.onclick = () => {
+        if (!held) step();
+        held = false;
+      };
+    }
+    c.querySelectorAll<HTMLButtonElement>("[data-preset]").forEach((b) => {
+      b.onclick = () => setTo(choices.find((s) => s.key === (b.dataset.preset as SizeKey))!.to);
+    });
+    confirm.onclick = () => this.act({ type: "raise", to: this.raiseTo });
+    c.querySelector<HTMLButtonElement>('[data-open="back"]')!.onclick = () => {
+      this.closeSizing();
+      c.querySelector<HTMLButtonElement>('[data-open="raise"]')?.focus({ preventScroll: true });
+    };
+  }
+
+  private closeSizing(): void {
+    if (!this.sizing) return;
+    this.sizing = false;
+    this.renderControls();
+  }
+
+  /** Every chip bet this hand, gathered or not. */
+  private totalPot(): number {
+    return this.view.seats.reduce((s, p) => s + p.committed, 0);
+  }
+
+  private choices(legal: LegalActions) {
+    return sizeChoices(legal, this.totalPot(), this.view.hand!.currentBet);
+  }
+
+  private turnLeft(): string {
+    return this.online && this.turnDeadline !== null ? '<span class="turn-left" aria-hidden="true"></span>' : "";
   }
 }
 
-/** Two-line button text: a small verb over a big amount. */
-function label(verb: string, amount: number): string {
-  return `<span class="btn-verb">${verb}</span><span class="btn-amount">${fmt(amount)}</span>`;
+/** Button text: what it's called, how much (if any), and what it means in plain words. */
+function label(verb: string, meaning = "", amount?: number): string {
+  return `<span class="btn-verb">${verb}</span>${amount === undefined ? "" : `<span class="btn-amount">${fmt(amount)}</span>`}${
+    meaning ? `<span class="btn-sub">${meaning}</span>` : ""}`;
 }
 
 function tagText(kind: string): string {
