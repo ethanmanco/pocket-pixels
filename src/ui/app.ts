@@ -19,10 +19,11 @@ import { type SizeKey, sizeChoices, stepBet } from "./bet-sizes";
 import { chipsSVG, pileColumns, stackColumn } from "./chips";
 import { DOWNLOAD_ICON, initInstall } from "./install";
 import { Effects, LUCKY, luckyKind } from "./effects";
+import { madeHand, startingHand } from "./hand-news";
 import { chipScaleFor, fitTable } from "./layout";
 import { flipIn, slide } from "./motion";
 import { pixelSVG } from "./pixels";
-import { isMuted, resetAudio, setMuted, sfx, unlockAudio } from "./sfx";
+import { isMuted, resetAudio, setLoud, setMuted, sfx, unlockAudio } from "./sfx";
 import { LocalSource, OnlineSource, type Opponent, type TableSource, type Update } from "./source";
 import { type Saved, START_STACK, type Theme, defaults, emptyStats, load, save } from "./storage";
 import { paintSpace } from "./space";
@@ -81,6 +82,8 @@ export class TableApp {
   /** Screen pixels per chip-art pixel, set with the table's scale. */
   private chipScale = 3;
   private fx: Effects;
+  /** The best hand you've been shown this hand (engine hand category), so each is shown once. */
+  private madeShown = 0;
   private turnKey = "";
   private turnDeadline: number | null = null;
   private sentAction = false;
@@ -97,6 +100,7 @@ export class TableApp {
     // A demo seed starts from a clean slate so the hand plays out the same way.
     this.saved = devSeed() === null ? load() : defaults();
     setMuted(this.saved.muted);
+    setLoud(this.saved.loud && !this.saved.muted);
     this.applyTheme(this.saved.theme);
 
     root.innerHTML = `
@@ -371,6 +375,7 @@ export class TableApp {
           this.drawnBets.fill(0);
           this.shownBoard = 0;
           this.pendingWin = null;
+          this.madeShown = 0;
           this.say(`Hand ${e.handNo}. ${e.dealer === HUMAN ? "You have" : `${name(e.dealer)} has`} the button.`);
           break;
         case "blind":
@@ -383,6 +388,7 @@ export class TableApp {
           if (me?.hole.length) this.say(`Your cards: ${cardList(me.hole)}.`);
           this.render();
           await this.dealAnimation(e.seats);
+          this.newsOnDeal();
           break;
         }
         case "action": {
@@ -422,6 +428,7 @@ export class TableApp {
           this.say(`${label}: ${cardList(e.cards)}.`);
           this.render();
           await this.flipBoard(before, this.shownBoard);
+          this.newsOnBoard();
           break;
         }
         case "handEnd":
@@ -453,6 +460,29 @@ export class TableApp {
           break;
       }
     }
+  }
+
+  /** Good cards just dealt to you: say so, with a little show. */
+  private newsOnDeal(): void {
+    const me = this.view.seats[HUMAN];
+    if (isFast() || !me || me.hole.length !== 2) return;
+    const start = startingHand(me.hole);
+    if (!start) return;
+    if (start.kind === "rockets" || start.kind === "bigPair" || start.kind === "pair") this.madeShown = 1;
+    sfx.goodStart(start.kind === "rockets");
+    this.fx.start(start.kind, me.hole, start.text, !reducedMotion());
+  }
+
+  /** The board just gave you something better: show which cards make it, so you can bet it. */
+  private newsOnBoard(): void {
+    const me = this.view.seats[HUMAN];
+    const h = this.view.hand;
+    if (isFast() || !me || !h || me.hole.length !== 2 || me.status === "folded" || me.status === "out") return;
+    const made = madeHand(me.hole, h.board.slice(0, this.shownBoard));
+    if (!made || made.category <= this.madeShown) return;
+    this.madeShown = made.category;
+    sfx.made(made.category);
+    this.fx.made(made.category, made.cards, me.hole, made.text, !reducedMotion());
   }
 
   /** A note that stays on screen for a few seconds, above the game's own messages. Tap to close. */
@@ -564,6 +594,10 @@ export class TableApp {
 
   private toggleMute(): void {
     setMuted(!isMuted());
+    // Turning sound on by hand means you want it: play it even with the
+    // iPhone's silent switch on, until you turn it off again.
+    this.saved.loud = !isMuted();
+    setLoud(this.saved.loud);
     // Off and on again starts the sound fresh, whatever state it was stuck in.
     resetAudio();
     if (!isMuted()) {
@@ -648,6 +682,7 @@ export class TableApp {
       <section class="menu-section">
         <h3>Sound</h3>
         <button class="btn btn--small toggle" data-m="sound" aria-pressed="${!isMuted()}">${isMuted() ? "Off" : "On"}</button>
+        <p class="menu-note">iPhone on silent? Turn sound off and on here (or with the speaker button) and it plays anyway.</p>
       </section>
       <section class="menu-section">
         <h3 id="theme-label">Theme</h3>

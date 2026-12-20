@@ -12,6 +12,7 @@ import {
   FLUSH, FOUR_OF_A_KIND, FULL_HOUSE, type HandRank, STRAIGHT, STRAIGHT_FLUSH, THREE_OF_A_KIND,
 } from "../engine/evaluate";
 import { SUIT_SHAPES } from "./cards";
+import type { StartKind } from "./hand-news";
 
 /** Screen pixels per effect pixel. */
 const PX = 3;
@@ -56,6 +57,14 @@ const NEBULA: Record<Suit, string[]> = {
   c: ["#2ec4b6", "#13906f", "#9ff0e0", "#e0fff8"],
 };
 const SUIT_INK: Record<Suit, string> = { h: "#ff4f6d", d: "#ff9f1c", s: "#b8b0ff", c: "#2ec4b6" };
+/** One color per hand you can make, for the smaller "you made it" effects. */
+const MADE_COLOR: Record<number, string> = {
+  [THREE_OF_A_KIND]: "#ffd166", [STRAIGHT]: "#ff9f1c", [FLUSH]: "#ff4fd8", [FULL_HOUSE]: "#d9a8ff",
+  [FOUR_OF_A_KIND]: "#f4f1de", [STRAIGHT_FLUSH]: "#8ecae6",
+};
+const PAIR_COLOR = "#36e2ff";
+const TWO_PAIR_COLOR = "#06d6a0";
+const ROCKET = ["..X..", ".XXX.", ".X.X.", ".XXX.", ".XXX.", "XX.XX"];
 const CROWN = ["X...X...X", "XX.XXX.XX", "XXXXXXXXX", "XXXXXXXXX", ".XXXXXXX."];
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -351,6 +360,178 @@ export class Effects {
         this.shape(CROWN, mid.x - 9, area.top - 16 - ease(Math.min(1, p * 3)) * 6, "#ffd166", fade, 2);
       },
     });
+  }
+
+  // ------------------------------------------------------------- your own cards
+
+  /** Cards on the table, found by their labels, in the order given. */
+  private cardsOnTable(cards: readonly Card[]): { el: HTMLElement; rect: DOMRect }[] {
+    return cards.flatMap((c) => {
+      const el = this.felt.querySelector<HTMLElement>(`.card[aria-label="${cardLabel(c)}"]`);
+      const rect = el?.getBoundingClientRect();
+      return el && rect && rect.width > 0 ? [{ el, rect }] : [];
+    });
+  }
+
+  /** A strong starting hand, just dealt to you. */
+  start(kind: StartKind, hole: readonly Card[], text: string, motion: boolean): void {
+    const cards = this.cardsOnTable(hole);
+    if (!cards.length) return;
+    this.tag(text, cards.map((c) => c.rect), kind === "rockets" || kind === "bigSlick" ? "#ffd166" : PAIR_COLOR, motion);
+    if (!motion) return;
+    this.lift(cards.map((c) => c.el));
+    const spots = cards.map((c) => this.center(c.rect));
+    const tops = cards.map((c) => this.box(c.rect).top);
+    switch (kind) {
+      case "rockets":
+        // Pocket aces: two rockets lift off the cards.
+        spots.forEach((s, i) => {
+          let at = s;
+          this.scene({
+            life: 0.9, delay: i * 0.15,
+            draw: (p) => {
+              at = { x: s.x + Math.sin(p * 8 + i) * 1.5, y: s.y - ease(p) * (s.y - tops[i]! + 34) };
+              for (let k = 0; k < 2; k++) this.spark({ x: at.x + rand(-1, 1), y: at.y + 4, vx: rand(-6, 6), vy: rand(20, 45), life: rand(0.2, 0.4), color: pick(FIRE), drag: 2 });
+              this.shape(ROCKET, at.x - 2, at.y - 3, "#f4f1de", 1);
+              this.dot(at.x, at.y - 1, 1, "#36e2ff");
+            },
+            end: () => this.burst(at, 22, [...GOLD, "#ff4fd8"], 70),
+          });
+        });
+        break;
+      case "bigPair": {
+        // Kings or queens: twin stars circle each other above your cards, then burst.
+        const mid = { x: (spots[0]!.x + spots.at(-1)!.x) / 2, y: Math.min(...tops) - 4 };
+        const pos = [mid, mid];
+        this.scene({
+          life: 0.9,
+          draw: (p) => {
+            const a = p * Math.PI * 4;
+            const r = 3 + ease(Math.min(1, p * 3)) * 6;
+            for (let k = 0; k < 2; k++) {
+              pos[k] = { x: mid.x + Math.cos(a + k * Math.PI) * r * 1.5, y: mid.y + Math.sin(a + k * Math.PI) * r * 0.6 };
+              this.cross(pos[k]!.x, pos[k]!.y, 3, "#ffd166");
+              this.spark({ ...pos[k]!, life: 0.3, color: "#fff1c1" });
+            }
+          },
+          end: () => pos.forEach((q) => this.burst(q, 16, GOLD, 60)),
+        });
+        break;
+      }
+      case "bigSlick": {
+        // Ace-king: a gold comet sweeps over both cards.
+        const from = Math.min(...cards.map((c) => this.box(c.rect).left)) - 6;
+        const to = Math.max(...cards.map((c) => this.box(c.rect).right)) + 6;
+        const top = Math.min(...tops) - 2;
+        let head = { x: from, y: top };
+        this.scene({
+          life: 0.7,
+          draw: (p) => {
+            head = { x: from + (to - from) * p, y: top - Math.sin(Math.PI * p) * 10 };
+            for (let k = 0; k < 3; k++) this.spark({ x: head.x, y: head.y, vx: rand(-12, 2), vy: rand(-3, 8), life: rand(0.3, 0.6), color: pick(GOLD), size: 2, drag: 1 });
+            this.dot(head.x, head.y, 2, "#ffffff");
+          },
+          end: () => this.burst(head, 18, GOLD, 60),
+        });
+        break;
+      }
+      default:
+        // A pair or two high cards: a twinkle on each card.
+        spots.forEach((s, i) => {
+          const at = kind === "highCards" ? { x: this.box(cards[i]!.rect).left + 4, y: tops[i]! + 4 } : s;
+          const color = kind === "highCards" ? "#ffd166" : PAIR_COLOR;
+          this.scene({ life: 0.45, delay: i * 0.15, draw: (p) => this.cross(at.x, at.y, Math.round(2 + ease(p) * 4), color), end: () => this.burst(at, 10, [color, "#ffffff"], 45) });
+        });
+    }
+  }
+
+  /**
+   * You just made a hand: the cards that make it light up one after another,
+   * linked by a spark, with a touch for the kind of hand and its name.
+   */
+  made(category: number, cards: readonly Card[], hole: readonly Card[], text: string, motion: boolean): void {
+    const found = this.cardsOnTable(cards);
+    const yours = this.cardsOnTable(hole);
+    if (!found.length || !yours.length) return;
+    const royal = /royal/i.test(text);
+    const color = category === 1 ? PAIR_COLOR : category === 2 ? TWO_PAIR_COLOR : royal ? "#ffd166" : MADE_COLOR[category] ?? PAIR_COLOR;
+    this.tag(text, yours.map((c) => c.rect), color, motion);
+    if (!motion) return;
+    this.lift(found.map((c) => c.el));
+    // Left to right, so the link reads across the table.
+    const spots = found.map((c) => this.center(c.rect)).sort((a, b) => a.y - b.y || a.x - b.x);
+    const step = 0.12;
+    spots.forEach((s, i) => {
+      this.scene({ life: 0.4, delay: i * step, draw: (p) => this.cross(s.x, s.y, Math.round(1 + ease(p) * 4), color), end: () => this.burst(s, 8, [color, "#ffffff"], 40) });
+    });
+    if (spots.length > 1) {
+      const rainbow = category === STRAIGHT || category === STRAIGHT_FLUSH;
+      this.scene({
+        life: step * (spots.length - 1) + 0.05,
+        draw: (p) => {
+          const along = p * (spots.length - 1);
+          const i = Math.min(spots.length - 2, Math.floor(along));
+          const t = along - i;
+          const a = spots[i]!;
+          const b = spots[i + 1]!;
+          const head = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+          for (let k = 0; k < 2; k++) {
+            this.spark({ ...head, vx: rand(-5, 5), vy: rand(-5, 5), life: rand(0.25, 0.5), color: rainbow ? RAINBOW[Math.floor(p * RAINBOW.length) % RAINBOW.length]! : color });
+          }
+        },
+      });
+    }
+    const box = this.box(found.map((c) => c.rect).reduce((u, r) => new DOMRect(
+      Math.min(u.left, r.left), Math.min(u.top, r.top), Math.max(u.right, r.right) - Math.min(u.left, r.left), Math.max(u.bottom, r.bottom) - Math.min(u.top, r.top))));
+    const mid = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 };
+    const after = spots.length * step;
+    if (category === FLUSH) {
+      const suit = cards[0]!.suit;
+      found.forEach((c, i) => {
+        const at = this.center(c.rect);
+        const top = this.box(c.rect).top;
+        this.scene({ life: 0.9, delay: i * 0.08, draw: (p) => this.shape(SUIT_SHAPES[suit], at.x - 4, top - 4 - ease(p) * 12, SUIT_INK[suit], p > 0.6 ? 1 - (p - 0.6) / 0.4 : 1) });
+      });
+    } else if (category === FULL_HOUSE) {
+      this.ring({ ...mid, speed: 60, life: 0.6, color, delay: after });
+      this.ring({ ...mid, speed: 45, life: 0.6, color: "#ffd166", delay: after + 0.1 });
+    } else if (category === FOUR_OF_A_KIND) {
+      spots.forEach((s, i) => this.scene({ life: 0.5, delay: after + i * 0.06, draw: (p) => this.ball(s.x, s.y - 10 - ease(p) * 6, 3, ["#f4f1de", "#e6e2d3", "#cfc9b6"], "#8f8a78"), end: () => this.burst({ x: s.x, y: s.y - 16 }, 8, ["#ffffff", "#f4f1de"], 40) }));
+    } else if (category === STRAIGHT_FLUSH) {
+      for (let i = 0; i < (royal ? 60 : 36); i++) {
+        const a = rand(0, Math.PI * 2);
+        this.spark({ ...mid, vx: Math.cos(a) * 25, vy: Math.sin(a) * 25, accel: 3, trail: 0.08, life: rand(0.4, 0.7), color: pick(royal ? GOLD : WARP), delay: after });
+      }
+    }
+  }
+
+  /** A small label over your cards. */
+  private tag(text: string, over: DOMRect[], color: string, motion: boolean): void {
+    document.querySelectorAll(".fx-tag").forEach((t) => t.remove());
+    const left = Math.min(...over.map((r) => r.left));
+    const right = Math.max(...over.map((r) => r.right));
+    const top = Math.min(...over.map((r) => r.top));
+    const el = document.createElement("div");
+    el.className = motion ? "fx-tag" : "fx-tag is-still";
+    el.setAttribute("aria-hidden", "true");
+    el.textContent = text;
+    el.style.setProperty("--fx", color);
+    el.style.top = `${top}px`;
+    document.body.append(el);
+    // Centered over your cards, but always fully on screen.
+    const half = el.offsetWidth / 2 + 8;
+    el.style.left = `${Math.max(half, Math.min(window.innerWidth - half, (left + right) / 2))}px`;
+    setTimeout(() => el.remove(), 2000);
+  }
+
+  /** Lift and brighten cards for a moment (gone anyway if the table redraws). */
+  private lift(els: HTMLElement[]): void {
+    for (const el of els) {
+      el.classList.remove("fx-lit");
+      void el.offsetWidth;
+      el.classList.add("fx-lit");
+      setTimeout(() => el.classList.remove("fx-lit"), 1300);
+    }
   }
 
   // ------------------------------------------------------------- banner and shake

@@ -520,6 +520,31 @@ svg { display: block; }
   100% { opacity: 0; }
 }
 @keyframes fx-fade { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
+/* A small label over your cards when you're dealt something good or make a hand. */
+.fx-tag {
+  position: fixed; z-index: 21; pointer-events: none; transform: translate(-50%, calc(-100% - 6px));
+  max-width: calc(100vw - 16px); padding: 5px 9px 3px; white-space: nowrap; overflow: hidden; font-size: 12px; font-weight: 700; text-transform: uppercase;
+  color: #111; background: var(--fx, var(--gold)); clip-path: var(--step);
+  box-shadow: inset 0 -3px 0 #0004;
+  animation: fx-tag 1.9s steps(1, end) both;
+}
+.fx-tag.is-still { animation: fx-fade 1.9s linear both; }
+@keyframes fx-tag {
+  0% { transform: translate(-50%, calc(-100% + 6px)); opacity: 0; }
+  5% { transform: translate(-50%, calc(-100% - 10px)); opacity: 1; }
+  10% { transform: translate(-50%, calc(-100% - 6px)); }
+  85% { opacity: 1; }
+  92% { opacity: 0.5; }
+  100% { opacity: 0; }
+}
+.card.fx-lit { animation: fx-lit 1.2s steps(1, end); }
+@keyframes fx-lit {
+  0% { translate: 0 0; filter: brightness(1); }
+  8% { translate: 0 -5px; filter: brightness(1.3); }
+  20%, 80% { translate: 0 -3px; filter: brightness(1.12); }
+  100% { translate: 0 0; filter: brightness(1); }
+}
+@media (prefers-reduced-motion: reduce) { .card.fx-lit { animation: none; } }
 .twinkles { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
 .twinkles i {
   position: absolute; width: 3px; height: 3px; background: #fff;
