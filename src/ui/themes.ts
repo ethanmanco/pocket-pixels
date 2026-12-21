@@ -21,7 +21,7 @@ export const THEME_NAMES: Record<Theme, string> = {
 };
 
 /** What a new player sees first. */
-export const DEFAULT_THEME: Theme = "space";
+export const DEFAULT_THEME: Theme = "vegas";
 
 export function isTheme(v: unknown): v is Theme {
   return typeof v === "string" && (THEMES as readonly string[]).includes(v);

@@ -26,7 +26,7 @@ import { pixelSVG } from "./pixels";
 import { isMuted, resetAudio, setLoud, setMuted, sfx, unlockAudio } from "./sfx";
 import { LocalSource, OnlineSource, type Opponent, type TableSource, type Update } from "./source";
 import { type Saved, START_STACK, type Theme, defaults, emptyStats, load, save } from "./storage";
-import { initMotion, setMotion } from "./scenery";
+import { initMotion, setMotion, setOpenSky } from "./scenery";
 import { askForTilt, backdropBeat, GHOST, GHOST_PALETTE, paintSpace, setBackdropTheme, setTilt, tiltNeedsAsking } from "./space";
 import { paintTable, setTableTheme, SPIDER, tableSwatch } from "./table";
 import { THEMES, THEME_COLORS, THEME_NAMES, isTheme } from "./themes";
@@ -1234,6 +1234,8 @@ export class TableApp {
       ? `<span class="pot-amount">Pot ${fmt(pot)}</span>${chipsSVG(pileColumns(pot, 6, 5), this.chipScale, this.narrowMiddle ? 44 : Infinity)}`
       : "";
     this.el.pot.setAttribute("aria-label", pot > 0 ? `Pot ${fmt(pot)}` : "");
+    // Where planes can cross the table and be seen through it (Vegas).
+    setOpenSky(this.el.upper.getBoundingClientRect().bottom, this.el.board.getBoundingClientRect().bottom);
 
     this.renderControls();
   }

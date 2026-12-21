@@ -15,8 +15,8 @@ export default defineConfig(({ command, isPreview, mode }) => ({
         name: "Pocket Pixels",
         short_name: "Pocket Pixels",
         description: "8-bit Texas Hold'em against bots or with friends online. Play chips only.",
-        theme_color: "#05050f",
-        background_color: "#05050f",
+        theme_color: "#07060a",
+        background_color: "#07060a",
         // Android hides the status bar for a full-screen game; iOS treats
         // this as standalone and draws under its status bar (see index.html).
         display: "fullscreen",

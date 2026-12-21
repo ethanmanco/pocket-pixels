@@ -20,7 +20,7 @@
 // switch and reduced motion hold all of it still.
 
 import { Rng } from "../engine/rng";
-import { ball, dim, dither, gradient, hex, hexes, PX, sprite, sprite2, stars, type Notes, type Paint } from "./paint";
+import { ball, BLEED, dim, dither, gradient, hex, hexes, PX, sprite, sprite2, stars, type Notes, type Paint } from "./paint";
 import { motionBeat, setMotionScene } from "./scenery";
 import { SUIT_SHAPES } from "./cards";
 import { pixelSVG } from "./pixels";
@@ -171,6 +171,33 @@ function vegas(p: Paint): void {
       if (bh > h * 0.25) p.put(x + (bw >> 1), top - 1, hex("#ff4f4f"));
       x += bw + rng.int(2);
     }
+  }
+
+  // The Strip along the bottom edge: a sidewalk, then the road, its lanes
+  // split by a dashed line, glowing with the casinos' neon (cars drive along
+  // it in scenery.ts).
+  const bottom = h - Math.round(BLEED / PX);
+  const roadTop = bottom - (p.wide ? 13 : 11);
+  p.notes.ground = new Array<number>(w).fill(roadTop);
+  for (let i = windows.length - 1; i >= 0; i--) if (windows[i]!.y >= roadTop - 2) windows.splice(i, 1);
+  const WALK = hex("#2a2236");
+  const CURB = hex("#4a3e5c");
+  const ROAD = hexes(["#120e18", "#17121f"]);
+  const LINE = hex("#b8902c");
+  const GLOW = hexes(["#ff4f9d", "#36e2ff", "#ffd166"]);
+  const mid = roadTop + Math.round((bottom - roadTop) / 2);
+  for (let x = 0; x < w; x++) {
+    p.put(x, roadTop - 2, WALK);
+    p.put(x, roadTop - 1, CURB);
+    for (let y = roadTop; y < h; y++) p.put(x, y, ROAD[dither(x, y) < 0.5 ? 0 : 1]!);
+    if (x % 8 < 4) p.put(x, mid, LINE);
+  }
+  // Neon reflected in the road, in soft patches.
+  for (let i = 0; i < w / 6; i++) {
+    const c = GLOW[rng.int(GLOW.length)]!;
+    const x0 = rng.int(w);
+    const y0 = roadTop + 1 + rng.int(Math.max(1, bottom - roadTop - 2));
+    for (let k = 0; k < 6; k++) p.mix(x0 + k, y0, c, 0.12 + 0.1 * Math.sin((k / 5) * Math.PI));
   }
 
   // Stars all the way down to the rooftops, fading as they near the city's glow.
@@ -818,8 +845,12 @@ export function setBackdropTheme(t: Theme): void {
   redraw?.();
 }
 
-/** Extra backdrop on every side (CSS pixels), so tilting never shows its edge. Matches .space in style.css. */
-const BLEED = 16;
+/** The big set pieces (planet, sun, casino sign) are drawn on wide screens unless turned off (the link preview). */
+let setPieces = true;
+export function setBackdropSetPieces(on: boolean): void {
+  setPieces = on;
+  redraw?.();
+}
 
 export function paintSpace(canvas: HTMLCanvasElement, twinkleLayer: HTMLElement): void {
   layer = twinkleLayer;
@@ -842,7 +873,7 @@ export function paintSpace(canvas: HTMLCanvasElement, twinkleLayer: HTMLElement)
       const d = img.data;
       scene({
         w, h, rng,
-        wide: window.innerWidth >= 700,
+        wide: window.innerWidth >= 700 && setPieces,
         notes,
         put(x, y, c) {
           if (x < 0 || y < 0 || x >= w || y >= h) return;

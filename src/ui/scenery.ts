@@ -9,7 +9,7 @@
 // It stops when the page is hidden, and freezes on its current frame when the
 // Motion switch is off or the device asks for reduced motion.
 
-import { dither, hex, hexes, sprite2, type Notes, type RGB } from "./paint";
+import { BLEED, dither, hex, hexes, PX, sprite2, type Notes, type RGB } from "./paint";
 import type { Theme } from "./themes";
 
 export interface MotionScene {
@@ -252,6 +252,22 @@ const PLANE_NEAR = [
   "........R.......",
 ];
 
+// Cars on the Strip, facing left (turned around to drive right). B body,
+// D its shadow, G glass, K tires, W hubs, H headlight, T taillight, Y a badge,
+// E exhaust. Everyday SUVs and sports cars, and now and then a supercar.
+const CARS = {
+  suv: ["....BBBBBBBBBB....", "...BGGGBGGGGBGGB..", "..BBGGGBGGGGBGGBB.", "HBBBBBBBBBBBBBBBBT", "BBBBBBBBBBBBBBBBBB", "DDKWKDDDDDDDDKWKDD", "..KKK........KKK.."],
+  sport: [".....BBBBBB.......", "...BBGGGGGBBB.....", "HBBBBBBBBBBBBBBBBT", "DDKWKDDDDDDDKWKDDD", "..KKK.......KKK..."],
+  // A long, low wedge with a sharp nose.
+  lambo: [".......BBBBBB.......", "....BBBGGGGGGBBBBB..", "HBBBBBBBBBBBBBBBBBBT", "DDDKWKDDDDDDDDDKWKDD", "...KKK.........KKK.."],
+  // Curvy, with a prancing badge and a lip spoiler.
+  ferrari: [".......BBBBB.......", ".....BBGGGGGBB....B", "HBBBBBBBBBBBBBBBBBT", "DDKWKDDYDDDDDDKWKDD", "..KKK.........KKK.."],
+  // A teardrop canopy and four exhausts in a cluster at the back.
+  pagani: [".......GGGGG........", "......BGGGGGBB......", "HBBBBBBBBBBBBBBBBBBT", "DDKWKDDDDDDDDDDKWKDE", "..KKK..........KKK.."],
+} as const;
+type CarKind = keyof typeof CARS;
+const shade = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
+
 function vegas(s: MotionScene): Live {
   const { w, h, notes } = s;
   const windows = notes.windows ?? [];
@@ -269,15 +285,54 @@ function vegas(s: MotionScene): Live {
   const planeDue = every(7, 15, rand(1, 4));
   const PLANE_BODY = hex("#6a6290");
   const fly = () => {
-    // Mostly through the open middle of the sky, some far off up high.
+    // Close ones through the open glass between the top seats and the board
+    // (where they can be seen through the table), some far off up high.
     const near = Math.random() < 0.65;
     const go = across(w, near ? rand(20, 28) : rand(7, 10), 34);
+    const tall = PLANE_NEAR.length * 2;
+    const [top, bottom] = openSky
+      ? [(openSky[0] + BLEED) / PX, (openSky[1] + BLEED) / PX - tall]
+      : [h * 0.2, h * 0.55];
     planes.add({
-      ...go, y: Math.round(h * (near ? rand(0.2, 0.55) : rand(0.04, 0.16))),
-      vy: near ? rand(-1.2, 0.6) : 0,
+      ...go, y: Math.round(near ? rand(top, Math.max(top, bottom)) : h * rand(0.04, 0.16)),
+      vy: near ? rand(-0.4, 0.2) : 0,
       frames: [near ? PLANE_NEAR : PLANE_FAR],
       colors: { X: near ? PLANE_BODY : hex("#3a3452"), W: hex("#ffd166"), S: PLANE_BODY, R: PLANE_BODY },
       scale: near ? 2 : 1,
+    });
+  };
+  // Traffic on the Strip, both ways: the far lane drives right, the near one left.
+  const roadTop = notes.ground?.[0] ?? h - 14;
+  const bottom = h - Math.round(BLEED / PX);
+  type Car = { kind: CarKind; x: number; vx: number; lane: 0 | 1; colors: Record<string, RGB> };
+  const cars: Car[] = [];
+  const carDue = [every(0.9, 2.6, 0.2), every(0.9, 2.6, 0.6)];
+  let flare = 0;
+  const PAINT: Record<CarKind, string[]> = {
+    suv: ["#1a1a22", "#e8e8ee", "#9aa2b0", "#1d2e52", "#5a1a24", "#2e3a2a"],
+    sport: ["#d8202a", "#2f74f0", "#f4f4f8", "#ff7a1c", "#14141a", "#ffd23a"],
+    lambo: ["#a6ff3a", "#ffd23a", "#ff7a1c"],
+    ferrari: ["#e0202a"],
+    pagani: ["#c8ccd6", "#2a6ad0"],
+  };
+  const LIGHT_ON = hex("#fff3c0");
+  const TAIL = hex("#ff3040");
+  const drive = (lane: 0 | 1, special = false) => {
+    const roll = Math.random();
+    const kind: CarKind = special
+      ? pick(["lambo", "ferrari", "pagani"] as const)
+      : roll < 0.035 ? "lambo" : roll < 0.07 ? "ferrari" : roll < 0.09 ? "pagani" : roll < 0.45 ? "sport" : "suv";
+    const body = hex(pick(PAINT[kind]));
+    const len = CARS[kind][0].length;
+    // Supercars are quicker.
+    const speed = (kind === "suv" ? rand(26, 36) : kind === "sport" ? rand(34, 46) : rand(46, 60)) * (lane ? 1 : 0.85);
+    const vx = lane === 0 ? speed : -speed;
+    cars.push({
+      kind, lane, vx, x: vx > 0 ? -len - 2 : w + 2,
+      colors: {
+        B: lane ? body : shade(body, 0.8), D: shade(body, lane ? 0.55 : 0.45), G: hex(lane ? "#5a8ac0" : "#46709c"),
+        K: hex("#0a0a0e"), W: hex("#8a8e98"), H: LIGHT_ON, T: TAIL, Y: hex("#ffd23a"), E: hex("#ff9f1c"),
+      },
     });
   };
   const BEAM = hex("#241a3a");
@@ -326,6 +381,45 @@ function vegas(s: MotionScene): Live {
         const on = flash > 0 ? Math.floor(flash * 8) % 2 === 0 : (i + step) % 3 !== 0;
         p.put(x, y, on ? BULB_ON : BULB_OFF);
       });
+      // Traffic on the Strip, the far lane first so the near one passes in front.
+      flare = Math.max(0, flare - dt);
+      for (const lane of [0, 1] as const) {
+        if (cars.filter((c) => c.lane === lane).length < Math.max(2, Math.round(w / 45)) && carDue[lane]!(dt)) drive(lane);
+      }
+      cars.sort((a, b) => a.lane - b.lane);
+      for (let i = cars.length - 1; i >= 0; i--) {
+        const c = cars[i]!;
+        c.x += c.vx * dt;
+        const rows = CARS[c.kind];
+        const len = rows[0]!.length;
+        if ((c.vx > 0 && c.x > w + 2) || (c.vx < 0 && c.x < -len - 4)) cars.splice(i, 1);
+      }
+      const span = bottom - roadTop;
+      for (const c of cars) {
+        const rows = CARS[c.kind];
+        const len = rows[0]!.length;
+        const right = c.vx > 0;
+        const x = Math.round(c.x);
+        // Wheels on the lane: the far one just past the curb, the near one at the bottom.
+        const y = (c.lane === 0 ? roadTop + Math.round(span * 0.45) : bottom - 1) - rows.length + 1;
+        // Headlight beams on the road ahead, brighter (and longer) on a big moment.
+        const lightRow = rows.findIndex((r) => r.includes("H"));
+        const front = right ? x + len : x - 1;
+        const dir = right ? 1 : -1;
+        const reach = 7 + Math.round(flare * 8);
+        for (let k = 0; k < reach; k++) {
+          const a = (0.35 + flare * 0.35) * (1 - k / reach);
+          for (let dy = 0; dy <= Math.floor(k / 4); dy++) p.mix(front + dir * k, y + lightRow + dy, LIGHT_ON, a);
+        }
+        // A red glow behind.
+        p.mix(right ? x - 1 : x + len, y + lightRow, TAIL, 0.45 + flare * 0.3);
+        sprite2(p, right ? flip(rows) : rows, x, y, c.colors);
+        // On a big moment every car flashes its lights.
+        if (flare > 0 && Math.floor(flare * 10) % 2 === 0) {
+          for (const dy of [-1, 0, 1]) p.mix(front - dir, y + lightRow + dy, [255, 255, 255], 0.8);
+        }
+      }
+
       // Now and then a plane goes over, its lights blinking.
       if (planes.list.length < 3 && planeDue(dt)) fly();
       planes.frame(p, dt);
@@ -351,7 +445,8 @@ function vegas(s: MotionScene): Live {
     },
     beat(size) {
       flash = size === "big" ? 1.2 : 0.5;
-      if (size === "big") { allOn = 1.4; fly(); }
+      flare = size === "big" ? 1.4 : 0.4;
+      if (size === "big") { allOn = 1.4; fly(); drive(1, true); }
     },
   };
 }
@@ -991,6 +1086,12 @@ const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-r
 const running = () => Boolean(enabled && live && img && !document.hidden && !reduced());
 
 /** Put the moving layer in the page (just above the still backdrop). */
+/** The open part of the table, top and bottom in screen pixels (set by the table screen). */
+let openSky: [number, number] | null = null;
+export function setOpenSky(top: number, bottom: number): void {
+  openSky = bottom - top > 20 ? [top, bottom] : null;
+}
+
 export function initMotion(c: HTMLCanvasElement): void {
   canvas = c;
   ctx = c.getContext("2d");

@@ -5,6 +5,8 @@
 import type { Rng } from "../engine/rng";
 
 export const PX = 3; // screen pixels per art pixel
+/** The backdrops reach this many screen pixels past each edge, so they can lean with the phone. */
+export const BLEED = 16;
 
 export type RGB = [number, number, number];
 

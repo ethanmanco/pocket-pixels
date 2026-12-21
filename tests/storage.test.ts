@@ -42,16 +42,16 @@ describe("saved data", () => {
     expect(() => save(defaults(), broken)).not.toThrow();
   });
 
-  it("keeps any of the twelve themes, and starts new players on Space", () => {
+  it("keeps any of the twelve themes, and starts new players on Vegas", () => {
     expect(THEMES).toHaveLength(12);
-    expect(defaults().theme).toBe("space");
+    expect(defaults().theme).toBe("vegas");
     const s = memory();
     for (const theme of THEMES) {
       s.setItem("pocket-pixels:v1", JSON.stringify({ theme }));
       expect(load(s).theme).toBe(theme);
     }
     s.setItem("pocket-pixels:v1", JSON.stringify({ theme: "disco" }));
-    expect(load(s).theme).toBe("space");
+    expect(load(s).theme).toBe("vegas");
   });
 
   it("has tilt on unless it was turned off", () => {

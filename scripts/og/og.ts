@@ -1,5 +1,5 @@
 // The link preview image (1200 x 630), drawn with the game's own art:
-// the space backdrop, the pixel table, real cards, chips and avatars.
+// the Vegas backdrop, the pixel table, real cards, chips and the bots' faces.
 import "@fontsource/silkscreen/latin-400.css";
 import "@fontsource/silkscreen/latin-700.css";
 import "../../src/style.css";
@@ -8,9 +8,14 @@ import { parseCards } from "../../src/engine/cards";
 import { avatarBg, avatarSVG } from "../../src/ui/avatars";
 import { cardEl } from "../../src/ui/cards";
 import { chipsSVG, pileColumns } from "../../src/ui/chips";
-import { paintSpace } from "../../src/ui/space";
-import { paintTable } from "../../src/ui/table";
+import { paintSpace, setBackdropSetPieces, setBackdropTheme } from "../../src/ui/space";
+import { paintTable, setTableTheme } from "../../src/ui/table";
 
+document.documentElement.dataset.theme = "vegas";
+setBackdropTheme("vegas");
+// No casino sign: it would sit behind the table.
+setBackdropSetPieces(false);
+setTableTheme("vegas");
 const space = document.createElement("canvas");
 space.className = "space";
 const twinkles = document.createElement("div");
@@ -18,7 +23,7 @@ twinkles.className = "twinkles";
 document.body.prepend(space, twinkles);
 paintSpace(space, twinkles);
 
-const AVATARS = ["astronaut-2", "alien-1", "vampire-1", "robot-2", "ufo-1", "mutant-1"];
+const AVATARS = ["pebble", "juniper", "blaze", "rook", "moss", "nova"];
 
 const og = document.getElementById("og")!;
 og.innerHTML = `
