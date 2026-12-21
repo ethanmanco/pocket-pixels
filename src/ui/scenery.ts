@@ -256,10 +256,9 @@ const PLANE_NEAR = [
 
 // Cars on the Strip, side on, facing left (turned around to drive right).
 // B body, L its lit top edge, D the shadowed sill, G glass, K tires, W hubs,
-// H headlight, T taillight, Y a badge, E exhausts, C chrome, PQR an M stripe,
-// X carbon (or a Bugatti's scoop). Sports cars, BMW coupes, Cadillac
-// SUVs and limos, and now and then a supercar: a low wedge, a long-hood
-// coupe with a badge and a spoiler, and a Bugatti.
+// H headlight, T taillight, Y a badge, E exhausts, C chrome, PQR an M stripe.
+// Sports cars, BMW coupes, Cadillac SUVs and limos, and now and then a
+// supercar: a low wedge, or a long-hood coupe with a badge and a spoiler.
 const CARS = {
   // A stretch limo: a long hood and raked windshield, then one long band of
   // tinted glass under a flat roof.
@@ -319,16 +318,6 @@ const CARS = {
     "DDDDKWWKDDDDDDDDDDDKWWKDDD",
     ".....KK.............KK....",
   ],
-  // A Bugatti Chiron-style car: long, low and smooth, a slim chrome C curve
-  // with a dark scoop inside it, a horseshoe grille at the nose.
-  bugatti: [
-    "...........LLLLLL...........",
-    "......LLLLGGGGGGGGCLLLLL....",
-    "HLLLLLBBBBBBBBBBBXCBBBBBLLLT",
-    "CBBBKKKKBBBBBBBBBBXCBKKKKBBE",
-    "DDDDKWWKDDDDDDDDDDCDDKWWKDDE",
-    ".....KK...............KK....",
-  ],
 } as const;
 type CarKind = keyof typeof CARS;
 const shade = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
@@ -380,8 +369,6 @@ function vegas(s: MotionScene): Live {
     sport: ["#d8202a", "#2f74f0", "#f4f4f8", "#ff7a1c", "#14141a", "#ffd23a"],
     lambo: ["#a6ff3a", "#ffd23a", "#ff7a1c"],
     ferrari: ["#e0202a"],
-    // Body, then the scoop inside the C curve.
-    bugatti: ["#2a5fd6/#16337a", "#e8e8ee/#4a4c56", "#c8102e/#4a4c56", "#3a3c46/#2a5fd6"],
     bmw: ["#1c69d4", "#f2f2f2", "#16161c", "#1f5a3a", "#e8c21a", "#8a929e"],
     cadillac: ["#101014", "#101014", "#f0f0f4", "#3a3c44"],
   };
@@ -393,14 +380,11 @@ function vegas(s: MotionScene): Live {
     if (cars.some((c) => c.lane === lane && (lane === 0 ? c.x < 6 : c.x + carLen(c) > w - 6))) return;
     const roll = Math.random();
     const kind: CarKind = special
-      ? pick(["lambo", "ferrari", "bugatti"] as const)
-      // Most to least often: sports cars, BMWs, Cadillacs, Lamborghinis, limos, Ferraris, Bugattis.
+      ? pick(["lambo", "ferrari"] as const)
+      // Most to least often: sports cars, BMWs, Cadillacs, Lamborghinis, limos, Ferraris.
       : roll < 0.3 ? "sport" : roll < 0.52 ? "bmw" : roll < 0.7 ? "cadillac" : roll < 0.82 ? "lambo"
-        : roll < 0.91 ? "limo" : roll < 0.96 ? "ferrari" : "bugatti";
-    const [first, second] = pick(PAINT[kind]).split("/");
-    const body = hex(first!);
-    // A dark grey unless the paint names one (a Bugatti's scoop).
-    const tone = hex(second ?? "#585a66");
+        : roll < 0.93 ? "limo" : "ferrari";
+    const body = hex(pick(PAINT[kind]));
     const len = CARS[kind][0].length;
     // Supercars are quicker.
     const speed = (kind === "limo" ? rand(22, 30) : kind === "cadillac" ? rand(26, 36) : kind === "sport" || kind === "bmw" ? rand(34, 46) : rand(46, 60)) * (lane ? 1 : 0.85);
@@ -412,7 +396,7 @@ function vegas(s: MotionScene): Live {
         // Limos and Cadillacs have dark tinted glass.
         G: hex(kind === "limo" || kind === "cadillac" ? (lane ? "#2c3648" : "#232b3a") : lane ? "#5a8ac0" : "#46709c"),
         K: hex("#0a0a0e"), W: hex(lane ? "#c0c4cc" : "#8a8e98"), H: LIGHT_ON, T: TAIL, Y: hex("#ffd23a"), E: hex("#ff9f1c"),
-        C: hex(lane ? "#dce0e8" : "#a8acb6"), X: lane ? tone : shade(tone, 0.8), P: hex("#5ac8fa"), Q: hex("#1c3fa0"), R: hex("#e0202a"),
+        C: hex(lane ? "#dce0e8" : "#a8acb6"), P: hex("#5ac8fa"), Q: hex("#1c3fa0"), R: hex("#e0202a"),
       },
     });
   };
