@@ -76,7 +76,8 @@ html.is-app input { -webkit-user-select: text; user-select: text; }
 
 * { box-sizing: border-box; }
 
-html { background: var(--bg); }
+/* No pinch or double-tap zoom (see ui/no-zoom.ts): just scrolling and taps. */
+html { background: var(--bg); touch-action: pan-x pan-y; }
 html, body {
   margin: 0;
   height: 100%;

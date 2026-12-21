@@ -5,6 +5,9 @@ import { registerSW } from "virtual:pwa-register";
 import { isValidCode } from "./online/protocol";
 import { type Mode, TableApp } from "./ui/app";
 import { keepFullScreen } from "./ui/fullscreen";
+import { preventZoom } from "./ui/no-zoom";
+
+preventZoom();
 
 // ?table=CODE opens an online table; otherwise you play solo against bots.
 const code = new URLSearchParams(location.search).get("table")?.toUpperCase() ?? "";
