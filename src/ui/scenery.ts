@@ -257,9 +257,9 @@ const PLANE_NEAR = [
 // Cars on the Strip, side on, facing left (turned around to drive right).
 // B body, L its lit top edge, D the shadowed sill, G glass, K tires, W hubs,
 // H headlight, T taillight, Y a badge, E exhausts, C chrome, PQR an M stripe,
-// X carbon (or a Bugatti's second color). Sports cars, BMW coupes, Cadillac
-// SUVs and limos, and now and then a supercar: a low winged wedge, a long-hood
-// coupe with a badge and a spoiler, and a two-tone Bugatti.
+// X carbon (or a Bugatti's scoop). Sports cars, BMW coupes, Cadillac
+// SUVs and limos, and now and then a supercar: a low wedge, a long-hood
+// coupe with a badge and a spoiler, and a Bugatti.
 const CARS = {
   // A stretch limo: a long hood and raked windshield, then one long band of
   // tinted glass under a flat roof.
@@ -310,25 +310,24 @@ const CARS = {
     "DDDKWWKDDDDDDDDDKWWKDDDD",
     "....KK..........KK......",
   ],
-  // A long, low wedge with a carbon wing on the tail.
+  // A long, low wedge.
   lambo: [
-    ".........LLLLLLL....XXXXXX",
-    "....LLLLGGGGGGGGGLLLLLLLX.",
+    ".........LLLLLLL..........",
+    "....LLLLGGGGGGGGGLLLLLLL..",
     "HLLLBBBBBBBBBBBBBBBBBBBBLT",
     "BBBBKKKKBBBBBBBBBBBKKKKBBB",
     "DDDDKWWKDDDDDDDDDDDKWWKDDD",
     ".....KK.............KK....",
   ],
-  // A Bugatti Chiron-style car: two-tone paint split by a chrome C curve, a
-  // horseshoe grille at the nose and a fastback roof.
+  // A Bugatti Chiron-style car: long, low and smooth, a slim chrome C curve
+  // with a dark scoop inside it, a horseshoe grille at the nose.
   bugatti: [
-    "...........LLLLL...........",
-    ".........LGGGGGGCXXXX......",
-    "....LLLLLGGGGGGGBCXXXXXXXX.",
-    "HLLLBBBBBBBBBBBBBBCXXXXXXXT",
-    "CBBBKKKKBBBBBBBBBCXXXKKKKXE",
-    "DDDDKWWKDDDDDDDDCDDDDKWWKDE",
-    ".....KK...............KK...",
+    "...........LLLLLL...........",
+    "......LLLLGGGGGGGGCLLLLL....",
+    "HLLLLLBBBBBBBBBBBXCBBBBBLLLT",
+    "CBBBKKKKBBBBBBBBBBXCBKKKKBBE",
+    "DDDDKWWKDDDDDDDDDDCDDKWWKDDE",
+    ".....KK...............KK....",
   ],
 } as const;
 type CarKind = keyof typeof CARS;
@@ -381,7 +380,7 @@ function vegas(s: MotionScene): Live {
     sport: ["#d8202a", "#2f74f0", "#f4f4f8", "#ff7a1c", "#14141a", "#ffd23a"],
     lambo: ["#a6ff3a", "#ffd23a", "#ff7a1c"],
     ferrari: ["#e0202a"],
-    // Body, then the color behind the C curve.
+    // Body, then the scoop inside the C curve.
     bugatti: ["#2a5fd6/#16337a", "#e8e8ee/#4a4c56", "#c8102e/#4a4c56", "#3a3c46/#2a5fd6"],
     bmw: ["#1c69d4", "#f2f2f2", "#16161c", "#1f5a3a", "#e8c21a", "#8a929e"],
     cadillac: ["#101014", "#101014", "#f0f0f4", "#3a3c44"],
@@ -400,7 +399,7 @@ function vegas(s: MotionScene): Live {
         : roll < 0.91 ? "limo" : roll < 0.96 ? "ferrari" : "bugatti";
     const [first, second] = pick(PAINT[kind]).split("/");
     const body = hex(first!);
-    // Carbon grey (the Lamborghini's wing) unless the paint has a second color.
+    // A dark grey unless the paint names one (a Bugatti's scoop).
     const tone = hex(second ?? "#585a66");
     const len = CARS[kind][0].length;
     // Supercars are quicker.
