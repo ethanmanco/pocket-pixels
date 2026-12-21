@@ -115,6 +115,7 @@ export class Table extends DurableObject<Env> {
         break;
       }
       case "rebuy": error = room.rebuy(token); break;
+      case "show": error = room.show(token); break;
       case "sitOut": room.sitOut(token); break;
       case "back": room.back(token); break;
       case "profile": room.profile(token, msg.name, msg.avatar); break;

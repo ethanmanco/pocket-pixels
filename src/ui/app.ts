@@ -30,6 +30,7 @@ import { initMotion, setMotion } from "./scenery";
 import { askForTilt, backdropBeat, GHOST, GHOST_PALETTE, paintSpace, setBackdropTheme, setTilt, tiltNeedsAsking } from "./space";
 import { paintTable, setTableTheme, SPIDER, tableSwatch } from "./table";
 import { THEMES, THEME_COLORS, THEME_NAMES, isTheme } from "./themes";
+import { type HandStory, handImage, shareText } from "./share";
 import { devSeed, isFast, reducedMotion, sleep } from "./timing";
 
 export type { Opponent } from "./source";
@@ -44,6 +45,7 @@ const ICONS = {
   menu: ["XXXXXXXXX", "XXXXXXXXX", ".........", "XXXXXXXXX", "XXXXXXXXX", ".........", "XXXXXXXXX", "XXXXXXXXX"],
   close: ["XX....XX", "XXX..XXX", ".XXXXXX.", "..XXXX..", "..XXXX..", ".XXXXXX.", "XXX..XXX", "XX....XX"],
   star: ["....X....", "....X....", "...XXX...", "XXXXXXXXX", ".XXXXXXX.", "..XXXXX..", ".XXX.XXX.", ".XX...XX."],
+  share: ["....X....", "...XXX...", "..X.X.X..", "....X....", "XX..X..XX", "X.......X", "X.......X", "XXXXXXXXX"],
 };
 const icon = (rows: string[]) => pixelSVG(rows, { X: "currentColor" }, 3, "icon");
 
@@ -95,6 +97,10 @@ export class TableApp {
   private sentAction = false;
   /** Hold showdown cards face down until the hand-end moment in the animation. */
   private holdReveal = false;
+  /** Cards a player is about to show stay face down until the show plays. */
+  private hideShown = new Set<number>();
+  /** The last hand you were dealt into, ready to share. */
+  private lastHand: HandStory | null = null;
 
   private el: {
     felt: HTMLElement; upper: HTMLElement; board: HTMLElement; pot: HTMLElement; myBet: HTMLElement;
@@ -311,6 +317,7 @@ export class TableApp {
       st.handsWon++;
       st.biggestPot = Math.max(st.biggestPot, won);
     }
+    this.keepStory(result);
     if (me.status !== "folded" && me.hole.length === 2 && h.board.length === 5) {
       const hand = evaluateHand([...me.hole, ...h.board]);
       if (!st.bestHand || hand.score > st.bestHand.score) {
@@ -319,6 +326,71 @@ export class TableApp {
     }
     this.persist();
     this.refreshMenu();
+  }
+
+  /** Remember the hand just played, and draw its picture, for sharing. */
+  private keepStory(result: HandResult): void {
+    const me = this.view.seats[HUMAN];
+    const h = this.view.hand;
+    if (!me || !h || me.hole.length !== 2) return;
+    const won = result.won[HUMAN] ?? 0;
+    const name = (seat: number) => this.view.seats[seat]?.name ?? "";
+    const lower = (s: string | null | undefined) => (s ?? "").replace(/^./, (c) => c.toLowerCase());
+    const mine = result.pots.find((p) => p.winners.includes(HUMAN));
+    const top = result.pots[0];
+    const taker = top?.winners.find((w) => w !== HUMAN) ?? -1;
+    let headline: string, detail: string, sentence: string;
+    if (won > 0) {
+      headline = `Won ${fmt(won)}`;
+      detail = result.showdown ? mine?.handText ?? "" : "Everyone else folded";
+      sentence = result.showdown ? `I won ${fmt(won)} chips with my ${lower(mine?.handText)}.` : `I won ${fmt(won)} chips. Everyone else folded.`;
+    } else if (me.status === "folded") {
+      headline = "Folded";
+      detail = taker >= 0 ? `${name(taker)} took the pot` : "";
+      sentence = "I folded this one.";
+    } else {
+      headline = "Lost";
+      detail = top?.handText ? `${name(taker)} won with ${lower(top.handText)}` : `${name(taker)} won`;
+      sentence = top?.handText ? `I lost to ${name(taker)}'s ${lower(top.handText)}.` : `I lost to ${name(taker)}.`;
+    }
+    const story: HandStory = {
+      number: h.number, hole: [...me.hole], board: [...h.board], headline, detail, sentence, theme: this.saved.theme,
+    };
+    this.lastHand = story;
+    void handImage(story).then((b) => (story.image = b), () => (story.image = null));
+  }
+
+  /** Share the last hand: the share sheet with its picture, or copy it. */
+  private async shareHand(): Promise<void> {
+    const s = this.lastHand;
+    if (!s) {
+      this.say("Play a hand first, then share it.");
+      this.render();
+      return;
+    }
+    const text = shareText(s, homeUrl());
+    const file = s.image ? new File([s.image], `pocket-pixels-hand-${s.number}.png`, { type: "image/png" }) : null;
+    try {
+      if (file && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: "Pocket Pixels", text });
+        return;
+      }
+      if (navigator.share) {
+        await navigator.share({ title: "Pocket Pixels", text });
+        return;
+      }
+    } catch (e) {
+      if ((e as Error).name === "AbortError") return; // share sheet closed
+    }
+    try {
+      if (s.image && typeof ClipboardItem !== "undefined") {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": s.image, "text/plain": new Blob([text], { type: "text/plain" }) })]);
+      } else await navigator.clipboard.writeText(text);
+      this.say("Hand copied. Paste it anywhere.");
+    } catch {
+      this.say("Sharing isn't available here.");
+    }
+    this.render();
   }
 
   // ---------------------------------------------------------------- updates
@@ -365,12 +437,17 @@ export class TableApp {
     } else {
       this.animating = true;
       this.holdReveal = u.events.some((e) => e.type === "handEnd");
+      for (const e of u.events) if (e.type === "show") this.hideShown.add(e.seat);
       await this.show(u.events);
       this.holdReveal = false;
+      this.hideShown.clear();
       this.animating = false;
     }
     // Settle the display on the final state of this update.
-    this.bets = this.view.seats.map((s) => s.streetBet);
+    // (Once a hand is over its bets are in the pot, even when it ended with a fold
+    // and the engine still remembers the last street's bets.)
+    const over = this.view.hand?.street === "complete";
+    this.bets = this.view.seats.map((s) => (over ? 0 : s.streetBet));
     this.drawnBets = [...this.bets];
     this.shownBoard = this.view.hand?.board.length ?? 0;
 
@@ -488,6 +565,20 @@ export class TableApp {
           this.pendingWin = null;
           this.render();
           break;
+        case "show": {
+          // The winner turns their cards face up for the table.
+          await sleep(350);
+          this.hideShown.delete(e.seat);
+          this.say(`${e.seat === HUMAN ? "You show" : `${name(e.seat)} shows`} ${cardList(e.cards)}.`);
+          this.render();
+          const shown = e.seat === HUMAN ? [] : [...(this.seatNode(e.seat)?.querySelectorAll<HTMLElement>(".seat-cards .card:not(.card--back)") ?? [])];
+          if (shown.length && !reducedMotion()) {
+            sfx.flip();
+            await Promise.all(shown.map((c, i) => flipIn(c, i * 120)));
+          }
+          await sleep(400);
+          break;
+        }
       }
     }
   }
@@ -766,6 +857,9 @@ export class TableApp {
           <button class="btn btn--small toggle" data-m="motion" aria-pressed="${this.saved.motion}" aria-label="Motion: the backdrop's fish, stars and lights move">${this.saved.motion ? "On" : "Off"}</button>
         </div>
         <p class="menu-note menu-quick-note">iPhone on silent? Turn sound off and on to hear it.</p>
+        <div class="menu-quick-item menu-quick-item--wide">
+          <button class="btn btn--small menu-share" data-m="share" ${this.lastHand ? "" : "disabled"}>${icon(ICONS.share)} Share last hand</button>
+        </div>
       </div>
       <div class="menu-groups">${this.menuGroups(confirmReset)}</div>
       <a class="rate" href="${REPO_URL}" target="_blank" rel="noopener">
@@ -807,6 +901,7 @@ export class TableApp {
       if (!b || b.disabled || !m.contains(b)) return;
       switch (b.dataset.m) {
         case "sound": this.toggleMute(); break;
+        case "share": void this.shareHand(); break;
         case "motion":
           this.saved.motion = !this.saved.motion;
           setMotion(this.saved.motion);
@@ -902,6 +997,7 @@ export class TableApp {
     if (!m.open) return;
     const fresh = document.createElement("div");
     fresh.innerHTML = this.menuGroups();
+    m.querySelector<HTMLButtonElement>('[data-m="share"]')?.toggleAttribute("disabled", !this.lastHand);
     for (const next of fresh.querySelectorAll<HTMLElement>("[data-live]")) {
       const cur = m.querySelector<HTMLElement>(`[data-live="${next.dataset.live}"]`);
       if (cur && cur.outerHTML !== next.outerHTML) cur.replaceWith(next);
@@ -1179,10 +1275,15 @@ export class TableApp {
         <span class="name">${esc(name)}</span>
         <span class="stack">${fmt(stack)}</span>
       </div>`;
+    // You just won this hand: a small button beside your name shares it.
+    const shareable = isMe && h?.street === "complete" && this.pendingWin === null && !this.animating
+      && (h.result?.won[HUMAN] ?? 0) > 0 && this.lastHand?.number === h.number;
+    const share = shareable ? `<button class="seat-share" data-share aria-label="Share this hand">${icon(ICONS.share)}</button>` : "";
     el.innerHTML = isMe
-      ? `<div class="seat-cards"></div><div class="seat-side"><div class="seat-id">${avatar}${info}${dealer}</div></div>${timer}`
+      ? `<div class="seat-cards"></div><div class="seat-side"><div class="seat-id">${avatar}${info}${dealer}${share}</div></div>${timer}`
       : `<div class="seat-status" aria-hidden="true">${status}</div><div class="seat-face">${avatar}${dealer}</div>${info}<div class="seat-cards"></div>${timer}`;
 
+    el.querySelector<HTMLButtonElement>("[data-share]")?.addEventListener("click", () => void this.shareHand());
     const cards = el.querySelector<HTMLElement>(".seat-cards")!;
     if (isMe && h && p.hole.length && p.status === "folded") {
       // Your folded hand stays in view, faintly.
@@ -1194,7 +1295,7 @@ export class TableApp {
         for (const c of p.hole) cards.append(cardEl(c, "lg", mark(c)));
         cards.setAttribute("aria-label", `Your cards: ${cardList(p.hole)}`);
       } else {
-        const reveal = p.hole.length > 0 && !this.holdReveal;
+        const reveal = p.hole.length > 0 && !this.holdReveal && !this.hideShown.has(p.id);
         if (reveal) for (const c of p.hole) cards.append(cardEl(c, "sm", mark(c)));
         else for (let i = 0; i < p.cardCount; i++) cards.append(cardBackEl("sm"));
         cards.setAttribute("aria-label", reveal ? `${p.name}'s cards: ${cardList(p.hole)}` : `${p.name}'s cards, face down`);
@@ -1242,6 +1343,7 @@ export class TableApp {
         b.onclick = () => {
           switch (b.dataset.do) {
             case "next": void this.local?.next(); break;
+            case "show": b.disabled = true; this.source?.show(); break;
             case "rebuy":
               b.disabled = true;
               this.saved.stats.rebuys++;
@@ -1309,16 +1411,18 @@ export class TableApp {
         );
         return wire();
       }
+      // You won with everyone else folded: you may show your cards.
+      const show = v.canShow && !this.animating ? '<button class="btn btn--small" data-do="show">Show my cards</button>' : "";
       if (!online && !this.animating && !this.local?.busy && viewBetweenHands(v)) {
-        shell("", "", `<button class="btn btn--go" data-do="next">${h ? "Next hand" : "Deal"}</button>`);
+        shell(show, "", `<button class="btn btn--go" data-do="next">${h ? "Next hand" : "Deal"}</button>`);
         return wire();
       }
       let note = "";
       if (online && running && me?.status === "out") note = "You're back in from the next hand.";
       else if (running && h!.toAct !== null && h!.toAct !== HUMAN) note = `Waiting for ${esc(v.seats[h!.toAct]?.name ?? "")}`;
       else if (online && !running) note = "Next hand starting soon.";
-      shell("", note, disabledRow);
-      return;
+      shell(online && !running ? show : "", note, disabledRow);
+      return wire();
     }
 
     if (sizing) this.renderSizing(legal!);

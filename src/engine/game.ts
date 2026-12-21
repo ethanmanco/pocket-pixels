@@ -68,6 +68,8 @@ export interface HandState {
   result: HandResult | null;
   /** Every blind and action so far this hand, in order. Public information. */
   history: HandAction[];
+  /** Seats that turned their cards face up after winning with everyone else folded. */
+  shown?: number[];
 }
 
 export interface HandAction {
@@ -103,7 +105,9 @@ export type GameEvent =
   | { type: "action"; seat: number; kind: ActionKind; amount: number; added: number; allIn: boolean }
   | { type: "returned"; seat: number; amount: number }
   | { type: "street"; street: Exclude<Street, "preflop" | "complete">; cards: Card[] }
-  | { type: "handEnd"; result: HandResult };
+  | { type: "handEnd"; result: HandResult }
+  /** The winner turned their cards face up after everyone else folded. */
+  | { type: "show"; seat: number; cards: Card[] };
 
 export interface LegalActions {
   canCheck: boolean;
@@ -424,6 +428,29 @@ function finish(s: GameState, events: GameEvent[], showdown: boolean): void {
     total: s.seats.reduce((sum, p) => sum + p.committed, 0),
   };
   events.push({ type: "handEnd", result: h.result });
+}
+
+/**
+ * After everyone else folds the winner may turn their cards face up for the
+ * table to see. Only the winner, only once, and only before the next deal.
+ */
+export function canShow(state: GameState, seat: number): boolean {
+  const h = state.hand;
+  const p = state.seats[seat];
+  if (!h?.result || h.result.showdown || !p || p.hole.length === 0) return false;
+  if (p.status === "folded" || p.status === "out" || h.shown?.includes(seat)) return false;
+  return (h.result.won[seat] ?? 0) > 0;
+}
+
+/** A bot that wins without a showdown shows its cards about one time in this many. */
+export const BOT_SHOW_ODDS = 8;
+
+export function showCards(prev: GameState, seat: number): { state: GameState; events: GameEvent[] } {
+  if (!canShow(prev, seat)) throw new Error("Nothing to show.");
+  const s = structuredClone(prev);
+  const h = s.hand!;
+  h.shown = [...(h.shown ?? []), seat];
+  return { state: s, events: [{ type: "show", seat, cards: s.seats[seat]!.hole.map((c) => ({ ...c })) }] };
 }
 
 /** Everything in the middle: chips committed by all players this hand. */

@@ -15,6 +15,8 @@ export type ClientMsg =
   | { t: "pause"; paused: boolean }
   | { t: "level"; level: Level }
   | { t: "act"; action: Action }
+  /** Turn your cards face up after winning with everyone else folded. */
+  | { t: "show" }
   | { t: "start" }
   | { t: "addBot" }
   /** Host only: remove a bot or a person from a seat (removeBot is the older name). */
@@ -111,7 +113,7 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     }
     case "removeBot": case "kick":
       return typeof o.seat === "number" && Number.isInteger(o.seat) ? { t: o.t, seat: o.seat } : null;
-    case "start": case "addBot": case "rebuy": case "sitOut": case "back": case "leave":
+    case "start": case "addBot": case "rebuy": case "sitOut": case "back": case "leave": case "show":
       return { t: o.t };
     default:
       return null;

@@ -274,6 +274,20 @@ svg { display: block; }
 .seat--me .seat-side { display: flex; flex-direction: column; align-items: flex-start; gap: calc(6 * var(--u)); min-width: 0; }
 .seat--me .seat-id { display: flex; align-items: center; gap: calc(8 * var(--u)); max-width: 100%; }
 .seat--me .seat-info { align-items: flex-start; }
+/* A small share button beside your name after you win a hand. */
+.seat-share {
+  flex: none; width: max(30px, calc(30 * var(--u))); height: max(28px, calc(28 * var(--u)));
+  display: grid; place-items: center; padding: 0; border: 0; cursor: pointer;
+  background: var(--btn); color: var(--gold); clip-path: var(--step); box-shadow: inset 0 -3px 0 #0006;
+  animation: share-pop 260ms steps(4, end) both;
+}
+.seat-share .icon { width: 18px; height: auto; }
+.seat-share:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
+@keyframes share-pop { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .seat-share { animation: none; } }
+.menu-share { display: inline-flex; align-items: center; gap: 8px; padding: 4px 14px; }
+.menu-share .icon { width: 18px; height: auto; }
+.menu-share:disabled { opacity: 0.5; }
 .hint { margin: 0; font-size: max(11px, calc(12 * var(--u))); max-width: calc(150 * var(--u)); line-height: 1.25; text-shadow: 1px 1px 0 #000; }
 
 /* ------------------------------------------------------------------ cards */

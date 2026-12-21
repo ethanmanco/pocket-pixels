@@ -6,7 +6,7 @@
 import type { BotPersonality } from "../engine/bot";
 import { type Level, type Notes, decideAtLevel, updateNotes } from "../engine/brain";
 import {
-  type Action, type GameEvent, type GameState, applyAction, createGame, rebuy, startHand, viewFor,
+  type Action, type GameEvent, type GameState, applyAction, BOT_SHOW_ODDS, canShow, createGame, rebuy, showCards, startHand, viewFor,
 } from "../engine/game";
 import { Rng, randomSeed } from "../engine/rng";
 import { type TableView, rotateView, tableViewFor } from "../engine/view";
@@ -33,6 +33,8 @@ export interface TableSource {
   readonly busy: boolean;
   start(listener: Listener): void;
   act(action: Action): void;
+  /** Turn your cards face up after winning with everyone else folded. */
+  show(): void;
   rebuy(): void;
   dispose(): void;
 }
@@ -149,8 +151,22 @@ export class LocalSource implements TableSource {
       }
       await this.emit(step.events);
     }
+    // Now and then a bot that won without a showdown shows what it had.
+    const winner = this.state.seats.findIndex((p) => p.id !== 0 && canShow(this.state, p.id));
+    if (winner > 0 && this.rng.int(BOT_SHOW_ODDS) === 0) {
+      const r = showCards(this.state, winner);
+      this.state = r.state;
+      await this.emit(r.events);
+    }
     this.busy = false;
     await this.emit([]);
+  }
+
+  show(): void {
+    if (!canShow(this.state, 0)) return;
+    const r = showCards(this.state, 0);
+    this.state = r.state;
+    void this.emit(r.events);
   }
 
   act(action: Action): void {
@@ -318,6 +334,7 @@ export class OnlineSource implements TableSource {
   }
 
   act(action: Action): void { this.send({ t: "act", action }); }
+  show(): void { this.send({ t: "show" }); }
   rebuy(): void { this.send({ t: "rebuy" }); }
   startGame(): void { this.send({ t: "start" }); }
   addBot(): void { this.send({ t: "addBot" }); }

@@ -5,7 +5,7 @@
 import type { BotPersonality } from "../engine/bot";
 import { type Level, type Notes, decideAtLevel, updateNotes } from "../engine/brain";
 import {
-  type Action, type GameEvent, type GameState, applyAction, createGame, legalActions, startHand, viewFor,
+  type Action, type GameEvent, type GameState, applyAction, BOT_SHOW_ODDS, canShow, createGame, legalActions, showCards, startHand, viewFor,
 } from "../engine/game";
 import { Rng } from "../engine/rng";
 import { tableViewFor } from "../engine/view";
@@ -91,6 +91,7 @@ export function animationMs(events: readonly GameEvent[]): number {
     else if (e.type === "street") ms += 1100;
     else if (e.type === "handEnd") ms += e.result.showdown ? 3200 : 1600;
     else if (e.type === "action") ms += 250;
+    else if (e.type === "show") ms += 900;
   }
   return ms;
 }
@@ -144,7 +145,26 @@ export class Room {
     if (r.events.some((e) => e.type === "handEnd")) {
       const dealt = this.s.game.seats.filter((p) => p.hole.length).map((p) => p.id);
       updateNotes(this.s.notes, this.s.game.hand!.history, dealt);
+      // Now and then a bot that won without a showdown shows what it had.
+      const winner = this.s.seats.findIndex((p, seat) => p?.kind === "bot" && canShow(this.s.game, seat));
+      if (winner >= 0 && this.withRng((rng) => rng.int(BOT_SHOW_ODDS)) === 0) this.reveal(winner);
     }
+  }
+
+  private reveal(seat: number): void {
+    const r = showCards(this.s.game, seat);
+    this.s.game = r.state;
+    this.events.push(...r.events);
+  }
+
+  /** Turn your cards face up after winning with everyone else folded. */
+  show(token: string): string | null {
+    const seat = this.seatOf(token);
+    if (seat < 0) return "You are not seated.";
+    if (!canShow(this.s.game, seat)) return "There is nothing to show.";
+    this.reveal(seat);
+    this.schedule();
+    return null;
   }
 
   private setEngineSeat(seat: number, name: string, personality: RoomSeat["personality"], stack: number): void {

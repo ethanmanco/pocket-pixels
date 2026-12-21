@@ -1,11 +1,11 @@
 // What one player's screen is allowed to show. The server sends each phone only
 // its own TableView, so no phone ever receives the deck or another player's
-// hole cards (other than cards turned face up at showdown).
+// hole cards (other than cards turned face up at showdown, or shown by a winner).
 
 import type { Card } from "./cards";
 import {
   type GameEvent, type GameState, type HandResult, type LastAction, type LegalActions,
-  type Personality, type SeatStatus, type Street, legalActions,
+  type Personality, type SeatStatus, type Street, canShow, legalActions,
 } from "./game";
 
 export interface SeatView {
@@ -46,6 +46,8 @@ export interface TableView {
   bigBlind: number;
   /** Your legal actions when it's your turn. */
   legal: LegalActions | null;
+  /** You won with everyone else folded and may turn your cards face up. */
+  canShow?: boolean;
 }
 
 export function tableViewFor(state: GameState, me: number): TableView {
@@ -56,7 +58,7 @@ export function tableViewFor(state: GameState, me: number): TableView {
     smallBlind: state.smallBlind,
     bigBlind: state.bigBlind,
     seats: state.seats.map((p) => {
-      const revealed = p.id === me || (showdown && p.status !== "folded" && !!h!.result!.hands[p.id]);
+      const revealed = p.id === me || (showdown && p.status !== "folded" && !!h!.result!.hands[p.id]) || !!h?.shown?.includes(p.id);
       return {
         id: p.id, name: p.name, personality: p.personality, stack: p.stack, streetBet: p.streetBet,
         committed: p.committed, status: p.status, lastAction: p.lastAction ? { ...p.lastAction } : null,
@@ -73,6 +75,7 @@ export function tableViewFor(state: GameState, me: number): TableView {
         }
       : null,
     legal: h && h.street !== "complete" && h.toAct === me ? legalActions(state, me) : null,
+    canShow: me >= 0 && canShow(state, me),
   };
 }
 
@@ -120,7 +123,7 @@ export function rotateView(view: TableView, events: GameEvent[]): { view: TableV
     events: events.map((e): GameEvent => {
       switch (e.type) {
         case "handStart": return { ...e, dealer: r(e.dealer) };
-        case "blind": case "action": case "returned": return { ...e, seat: r(e.seat) };
+        case "blind": case "action": case "returned": case "show": return { ...e, seat: r(e.seat) };
         case "deal": return { ...e, seats: e.seats.map(r) };
         case "handEnd": return { ...e, result: result(e.result)! };
         default: return e;

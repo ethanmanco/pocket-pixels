@@ -19,6 +19,8 @@ Play chips only. There is no real money, nothing to buy, and no ads.
 - **Nothing in the way:** every player, bet, card and chip has its own space, and the whole table scales to fit the screen, from a 320px phone to a big monitor.
 - **Real poker rules:** correct hand ranking with kickers, ties and split pots, side pots when players go all in for different amounts, minimum raise rules, and unmatched bets returned.
 - **Showdown:** the winning five cards are outlined and the hand is named, for example "Flush, king high" or "Pair of kings, ace kicker".
+- **Show your cards:** win with everyone else folded and a Show my cards button lets you turn them face up for the table (online, everyone sees them). Now and then a bot that wins that way shows its cards too, but not often.
+- **Share a hand:** after you win, a small share button sits beside your name, and Share last hand in the menu works any time. It sends a picture of the hand (your cards, the board and how it went, on a table in your theme's colors) with a short message, through your phone's share sheet, or copies it on a computer.
 - **Chips you can see:** every bet sits in front of the player as a stack of pixel chips, bets slide into the pot at the end of each round, and the pot slides to the winner.
 - **Saved on your phone:** your chips and stats (hands played, won and lost, biggest pot, best hand, rebuys). Go broke and a Rebuy button gives you 1,000 more.
 - **Sound:** short chiptune effects for dealing, chips, checks, folds and wins, with a mute button that is remembered.

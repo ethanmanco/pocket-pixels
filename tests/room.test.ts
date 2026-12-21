@@ -412,6 +412,43 @@ describe("room", () => {
     expect(parseClientMsg(JSON.stringify({ t: "kick", seat: 2 }))).toEqual({ t: "kick", seat: 2 });
     expect(parseClientMsg(JSON.stringify({ t: "kick", seat: "x" }))).toBeNull();
     expect(parseClientMsg(JSON.stringify({ t: "sitOut" }))).toEqual({ t: "sitOut" });
+    expect(parseClientMsg(JSON.stringify({ t: "show" }))).toEqual({ t: "show" });
+  });
+
+  it("a player who wins with everyone folded can show; bots sometimes show on their own", () => {
+    const t = setup();
+    const { room } = t;
+    room.join(undefined, "Ann");
+    room.addBot("tok1");
+    room.addBot("tok1");
+    room.start("tok1");
+    t.step();
+    let shown = 0;
+    let botShows = 0;
+    let annWins = 0;
+    // Ann folds whenever she must put chips in, and raises big otherwise so bots fold to her.
+    for (let i = 0; i < 6000 && room.s.game.handNo <= 150; i++) {
+      const h = room.s.game.hand!;
+      if (h.street === "complete" && !h.result!.showdown && (h.result!.won[0] ?? 0) > 0 && !h.shown?.includes(0)) {
+        annWins++;
+        expect(room.show("tok1")).toBeNull();
+        expect(room.show("tok1")).toBe("There is nothing to show.");
+        shown++;
+      }
+      if (h.street !== "complete" && h.toAct === 0) {
+        const p = room.s.game.seats[0]!;
+        room.act("tok1", h.currentBet <= p.streetBet ? { type: "raise", to: Math.min(p.stack + p.streetBet, h.currentBet + 200) } : { type: "fold" });
+      } else if (!t.step()) {
+        if (room.s.game.seats[0]!.stack === 0) room.rebuy("tok1");
+        else break;
+      }
+      for (const e of room.takeEvents()) if (e.type === "show" && e.seat !== 0) botShows++;
+    }
+    expect(annWins).toBeGreaterThan(0);
+    expect(shown).toBe(annWins);
+    expect(botShows).toBeGreaterThan(0);
+    // A watcher who is not seated cannot show.
+    expect(room.show("nobody")).toBe("You are not seated.");
   });
 });
 
