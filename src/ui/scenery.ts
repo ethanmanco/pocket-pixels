@@ -259,17 +259,16 @@ const PLANE_NEAR = [
 // H headlight, T taillight, Y a badge, E exhausts. Stretch limos and sports
 // cars, and now and then a supercar: a long, sharp wedge, a
 // long-hood coupe with a badge and a spoiler, and a bubble canopy with a
-// cluster of exhausts.
+// pointed nose, a rear wing and a cluster of exhausts.
 const CARS = {
-  // A stretch limo, long and low, with a row of tinted windows.
+  // A stretch limo: long and low, one band of tinted glass under a flat roof.
   limo: [
-    ".......LLLLLLLLLLLLLLLLLLLLLLLL.....",
-    ".....LGGGGGBGGGGBGGGGBGGGGBGGGGLL...",
-    "...LLGGGGGGBGGGGBGGGGBGGGGBGGGGBBL..",
-    "HLLBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBLT",
-    "BBBBKKKKBBBBBBBBBBBBBBBBBBBBBKKKKBBB",
-    "DDDDKWWKDDDDDDDDDDDDDDDDDDDDDKWWKDDD",
-    ".....KK.......................KK....",
+    ".........LLLLLLLLLLLLLLLLLLLLLLLLLL.......",
+    "......LLGGGGGGGBGGGGGGGGGGGGGBGGGGGGLLL...",
+    "HLLLLLBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBLLT",
+    "BBBBKKKKBBBBBBBBBBBBBBBBBBBBBBBBBBBKKKKBBB",
+    "DDDDKWWKDDDDDDDDDDDDDDDDDDDDDDDDDDDKWWKDDD",
+    ".....KK.............................KK....",
   ],
   sport: [
     "..........LLLLLL........",
@@ -284,7 +283,7 @@ const CARS = {
     "..........LLLLLL..........",
     "......LLLLGGGGGGLLL.......",
     "..LLLLBBGGGGGGGGGGBLLLLLL.",
-    "HLBBBBBBBBBBBBBDBBBBBBBBBT",
+    "HLBBBBBBBBBBBBBBBBBBBBBBBT",
     "BBBBKKKKBBBBBBBBBBBKKKKBBB",
     "DDDDKWWKDDDDDDDDDDDKWWKDDD",
     ".....KK.............KK....",
@@ -298,14 +297,15 @@ const CARS = {
     "DDDDKWWKDDDDDDDDDDKWWKDDD",
     ".....KK............KK....",
   ],
+  // A bubble canopy, a pointed nose, a rear wing and a cluster of exhausts.
   pagani: [
-    "...........LLLL...........",
-    ".........LGGGGGGL.........",
-    ".....LLLLGGGGGGGGLLLLLL...",
-    "HLLLLBBBBBBBBBBBBBBBBBBLLT",
-    "BBBBKKKKBBBBBBBBBBBKKKKBBE",
-    "DDDDKWWKDDDDDDDDDDDKWWKDDE",
-    ".....KK.............KK....",
+    "...........LLLL.......LLLLLL",
+    ".........LGGGGGGL.......BB..",
+    "...LLLLLLGGGGGGGGLLLLLBBBB..",
+    "HLLBBBBBBBBBBBBBBBBBBBBBBBBT",
+    ".BBBKKKKBBBBBBBBBBBBBKKKKBBE",
+    "..DDKWWKDDDDDDDDDDDDDKWWKDDE",
+    ".....KK..............KK.....",
   ],
 } as const;
 type CarKind = keyof typeof CARS;
@@ -369,7 +369,8 @@ function vegas(s: MotionScene): Live {
     const roll = Math.random();
     const kind: CarKind = special
       ? pick(["lambo", "ferrari", "pagani"] as const)
-      : roll < 0.035 ? "lambo" : roll < 0.07 ? "ferrari" : roll < 0.09 ? "pagani" : roll < 0.45 ? "sport" : "limo";
+      // Sports cars most often, then limos, then Lamborghinis, Paganis and Ferraris.
+      : roll < 0.55 ? "sport" : roll < 0.83 ? "limo" : roll < 0.92 ? "lambo" : roll < 0.965 ? "pagani" : "ferrari";
     const body = hex(pick(PAINT[kind]));
     const len = CARS[kind][0].length;
     // Supercars are quicker.
