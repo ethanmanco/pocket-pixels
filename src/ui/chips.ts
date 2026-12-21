@@ -58,11 +58,12 @@ export function stackColumn(amount: number, maxHeight: number): Denomination[] {
 }
 
 /**
- * A bet in front of a player: the exact chips, biggest at the bottom, in up to
- * `maxColumns` stacks of `maxHeight`. Only a bet needing more chips than that
- * loses its smallest ones from the picture (the label shows the true amount).
+ * A bet in front of a player: the exact chips, biggest first, in up to
+ * `maxColumns` stacks of `maxHeight` (drawn overlapping when space is tight).
+ * Only a bet needing more chips than that, sixteen by default, loses its
+ * smallest ones from the picture (the label shows the true amount).
  */
-export function betColumns(amount: number, maxColumns = 2, maxHeight = 4): Denomination[][] {
+export function betColumns(amount: number, maxColumns = 4, maxHeight = 4): Denomination[][] {
   const chips = chipBreakdown(amount).slice(0, maxColumns * maxHeight);
   const cols: Denomination[][] = [];
   for (let i = 0; i < chips.length; i += maxHeight) cols.push(chips.slice(i, i + maxHeight));
@@ -104,14 +105,23 @@ function columnRects(col: Denomination[], x: number, bottom: number): string {
   return out;
 }
 
+/** How far apart stacks sit: side by side, or overlapping to fit (never closer than 2 pixels). */
+export function columnStep(count: number, maxWidth: number): number {
+  const full = W + 2;
+  if (count <= 1 || (count - 1) * full + full <= maxWidth) return full;
+  return Math.max(2, Math.floor((maxWidth - full) / (count - 1)));
+}
+
 /** SVG markup for columns of chips side by side, bottoms aligned. */
-export function chipsSVG(cols: Denomination[][], scale: number): string {
+export function chipsSVG(cols: Denomination[][], scale: number, maxWidth = Infinity): string {
   if (!cols.length) return "";
   const tallest = Math.max(...cols.map((c) => c.length));
-  // One pixel of outline on each side of every stack.
+  // One pixel of outline on each side of every stack. When the stacks don't fit
+  // in `maxWidth` they fan out, each one tucked partly behind the next.
   const h = tallest * SIDE + FACE;
-  const w = cols.length * (W + 2);
-  const body = cols.map((c, i) => columnRects(c, i * (W + 2) + 1, h)).join("");
+  const step = columnStep(cols.length, maxWidth);
+  const w = (cols.length - 1) * step + W + 2;
+  const body = cols.map((c, i) => columnRects(c, i * step + 1, h)).join("");
   return (
     `<svg class="chips-svg" width="${w * scale}" height="${h * scale}" viewBox="0 0 ${w} ${h}" ` +
     `shape-rendering="crispEdges" aria-hidden="true">${body}</svg>`

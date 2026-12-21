@@ -142,7 +142,6 @@ function neon(p: Paint): void {
 function vegas(p: Paint): void {
   const { w, h, rng } = p;
   gradient(p, hexes(["#07060a", "#0d0a18", "#170d22", "#26112c"]));
-  stars(p, 160, hexes(["#ffffff", "#ffe9b0"]), Math.round(h * 0.5));
 
   // (The searchlights sweep in scenery.ts, behind the buildings.)
   const windows: NonNullable<Notes["windows"]> = [];
@@ -171,6 +170,23 @@ function vegas(p: Paint): void {
       // A red light on the tallest towers.
       if (bh > h * 0.25) p.put(x + (bw >> 1), top - 1, hex("#ff4f4f"));
       x += bw + rng.int(2);
+    }
+  }
+
+  // Stars all the way down to the rooftops, fading as they near the city's glow.
+  const STARS = hexes(["#ffffff", "#ffe9b0"]);
+  const starCount = Math.floor((w * h * 0.8) / 160);
+  for (let i = 0; i < starCount; i++) {
+    const x = rng.int(w);
+    const roof = skyline[x]! - 2;
+    const y = rng.int(h);
+    if (y >= roof) continue;
+    const fade = 1 - 0.85 * (y / roof) ** 1.6;
+    const c = STARS[rng.int(STARS.length)]!;
+    const faint = rng.next() < 0.6;
+    p.put(x, y, dim(c, (faint ? 0.55 : 1) * fade));
+    if (!faint && fade > 0.6 && rng.next() < 0.12) {
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) p.put(x + dx, y + dy, dim(c, 0.5 * fade));
     }
   }
 

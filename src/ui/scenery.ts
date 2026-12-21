@@ -58,15 +58,23 @@ function every(min: number, max: number, first = rand(min * 0.3, max * 0.6)) {
 }
 
 /** Stars that slowly brighten and fade, each at its own pace. */
-function twinkler(n: number, w: number, y0: number, y1: number, palette: RGB[]) {
-  const pts = Array.from({ length: n }, () => ({
-    x: Math.floor(rand(0, w)), y: Math.floor(rand(y0, y1)), c: pick(palette), sp: rand(0.5, 1.4), ph: rand(0, 7),
-  }));
+/**
+ * Stars that brighten and fade. With `floor` (the height of the ground under
+ * each column) they reach down to it, growing dimmer as they get close.
+ */
+function twinkler(n: number, w: number, y0: number, y1: number, palette: RGB[], floor?: number[]) {
+  const pts = Array.from({ length: n }, () => {
+    const x = Math.floor(rand(0, w));
+    const bottom = floor ? Math.max(y0 + 1, (floor[x] ?? y1) - 2) : y1;
+    const y = Math.floor(rand(y0, bottom));
+    const fade = floor ? 1 - 0.85 * (y / bottom) ** 1.6 : 1;
+    return { x, y, c: pick(palette), sp: rand(0.5, 1.4), ph: rand(0, 7), fade };
+  });
   return (p: Pen, t: number) => {
     for (const s of pts) {
       const b = Math.sin(t * s.sp + s.ph);
       if (b < 0.35) continue;
-      const a = (b - 0.35) / 0.65;
+      const a = ((b - 0.35) / 0.65) * s.fade;
       p.mix(s.x, s.y, s.c, a);
       if (b > 0.94) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) p.mix(s.x + dx, s.y + dy, s.c, a * 0.5);
     }
@@ -274,7 +282,7 @@ function vegas(s: MotionScene): Live {
   };
   const BEAM = hex("#241a3a");
   const skyline = notes.skyline ?? [];
-  const stars = twinkler(Math.round((w * h) / 2500), w, 0, h * 0.4, hexes(["#ffffff", "#ffe9b0"]));
+  const stars = twinkler(Math.round((w * h) / 1800), w, 0, h, hexes(["#ffffff", "#ffe9b0"]), skyline.length ? skyline : undefined);
   return {
     frame(p, t, dt) {
       stars(p, t);

@@ -1220,7 +1220,13 @@ export class TableApp {
     const el = document.createElement("div");
     el.className = amount >= 10_000 ? "bet bet--long" : "bet";
     el.dataset.seat = String(seat);
-    el.innerHTML = `${chipsSVG(betColumns(amount, seat !== HUMAN && this.view.seats.length >= 5 ? 1 : 2), this.chipScale)}<span class="bet-amount">${fmt(amount)}</span>`;
+    // Every chip of the bet is drawn; in narrow seats the stacks overlap to fit.
+    // (An opponent's five-digit bet, rare, has a wide label, so fewer stacks.)
+    const crowded = seat !== HUMAN && this.view.seats.length >= 5;
+    const huge = seat !== HUMAN && amount >= 10_000;
+    const room = seat === HUMAN ? 48 : huge ? (crowded ? 12 : 24) : crowded ? 16 : 28;
+    const stacks = huge ? (crowded ? 1 : 2) : crowded ? 3 : 4;
+    el.innerHTML = `${chipsSVG(betColumns(amount, stacks), this.chipScale, room)}<span class="bet-amount">${fmt(amount)}</span>`;
     return el;
   }
 

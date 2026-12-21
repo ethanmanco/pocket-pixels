@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DENOMINATIONS, betColumns, chipBreakdown, pileColumns, stackColumn } from "../src/ui/chips";
+import { DENOMINATIONS, betColumns, columnStep, chipBreakdown, pileColumns, stackColumn } from "../src/ui/chips";
 
 const values = (ds: { value: number }[]) => ds.map((d) => d.value);
 const sum = (ds: { value: number }[]) => ds.reduce((s, d) => s + d.value, 0);
@@ -31,10 +31,16 @@ describe("chips", () => {
   it("draws a bet's exact chips, spilling into a second stack", () => {
     expect(betColumns(10).map(values)).toEqual([[10]]);
     expect(betColumns(335).map(values)).toEqual([[100, 100, 100, 25], [10]]);
+    expect(sum(betColumns(4885).flat())).toBe(4885);
+    expect(columnStep(1, 18)).toBe(12);
+    expect(columnStep(2, 24)).toBe(12);
+    expect(columnStep(3, 18)).toBe(3);
+    expect(columnStep(4, 15)).toBe(2);
+    expect(columnStep(2, 18)).toBe(6);
     for (const n of [5, 15, 40, 85, 335, 625, 1613]) expect(sum(betColumns(n).flat())).toBe(n);
-    // Only a bet needing more than eight chips is trimmed, smallest chips first.
-    const big = betColumns(4999);
-    expect(big).toHaveLength(2);
+    // Only a bet needing more than sixteen chips is trimmed, smallest chips first.
+    const big = betColumns(9999);
+    expect(big).toHaveLength(4);
     expect(big.every((c) => c.length <= 4)).toBe(true);
     expect(values(big[0]!)).toEqual([1000, 1000, 1000, 1000]);
   });
