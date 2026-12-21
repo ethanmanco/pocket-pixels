@@ -256,18 +256,19 @@ const PLANE_NEAR = [
 
 // Cars on the Strip, side on, facing left (turned around to drive right).
 // B body, L its lit top edge, D the shadowed sill, G glass, K tires, W hubs,
-// H headlight, T taillight, Y a badge, E exhausts. Stretch limos and sports
-// cars, and now and then a supercar: a long, sharp wedge, a
-// long-hood coupe with a badge and a spoiler, and a bubble canopy with a
-// pointed nose, a rear wing and a cluster of exhausts.
+// H headlight, T taillight, Y a badge, E exhausts, C chrome, PQR an M stripe.
+// Sports cars, BMW coupes, Cadillac SUVs and limos, and now and then a
+// supercar: a low wedge, a long-hood coupe with a badge and a spoiler, and a
+// bubble canopy.
 const CARS = {
-  // A stretch limo: long and low, one band of tinted glass under a flat roof.
+  // A stretch limo: a long hood and raked windshield, then one long band of
+  // tinted glass under a flat roof.
   limo: [
-    ".........LLLLLLLLLLLLLLLLLLLLLLLLLL.......",
-    "......LLGGGGGGGBGGGGGGGGGGGGGBGGGGGGLLL...",
-    "HLLLLLBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBLLT",
-    "BBBBKKKKBBBBBBBBBBBBBBBBBBBBBBBBBBBKKKKBBB",
-    "DDDDKWWKDDDDDDDDDDDDDDDDDDDDDDDDDDDKWWKDDD",
+    "............LLLLLLLLLLLLLLLLLLLLLLL.......",
+    ".........LLGGGGGGBGGGGGGGGGGGGGBGGGGGGLLL.",
+    "HLLLLLLLLBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBT",
+    ".BBBKKKKBBBBBBBBBBBBBBBBBBBBBBBBBBBKKKKBBB",
+    ".DDDKWWKDDDDDDDDDDDDDDDDDDDDDDDDDDDKWWKDDD",
     ".....KK.............................KK....",
   ],
   sport: [
@@ -279,15 +280,6 @@ const CARS = {
     "DDDDKWWKDDDDDDDDDKWWKDDD",
     ".....KK...........KK....",
   ],
-  lambo: [
-    "..........LLLLLL..........",
-    "......LLLLGGGGGGLLL.......",
-    "..LLLLBBGGGGGGGGGGBLLLLLL.",
-    "HLBBBBBBBBBBBBBBBBBBBBBBBT",
-    "BBBBKKKKBBBBBBBBBBBKKKKBBB",
-    "DDDDKWWKDDDDDDDDDDDKWWKDDD",
-    ".....KK.............KK....",
-  ],
   ferrari: [
     "............LLLL.........",
     "..........LLGGGGLL.......",
@@ -297,15 +289,45 @@ const CARS = {
     "DDDDKWWKDDDDDDDDDDKWWKDDD",
     ".....KK............KK....",
   ],
-  // A bubble canopy, a pointed nose, a rear wing and a cluster of exhausts.
+  // A BMW-style coupe: a long hood with a dark grille at the nose, and a small M stripe.
+  bmw: [
+    "..........LLLLLL........",
+    "........LLGGGGGBL.......",
+    "....LLLLGGGGGGGGGLLLLLL.",
+    "KHLLBBBBBBBBBBBBBBBBBBBT",
+    "BBBBKKKKBPQRBBBBBKKKKBBB",
+    "DDDDKWWKDDDDDDDDDKWWKDDE",
+    ".....KK...........KK....",
+  ],
+  // A Cadillac Escalade-style SUV: tall and square, a chrome grille, tall taillights.
+  cadillac: [
+    "....LLLLLLLLLLLLLLLLLLL.",
+    "...LGGGGBGGGGGBGGGGGGBBT",
+    "..LBGGGGBGGGGGBGGGGGGBBT",
+    "CHBBBBBBBBBBBBBBBBBBBBBT",
+    "CCBBBBBBBBBBBBBBBBBBBBBB",
+    "BBBKKKKBBBBBBBBBKKKKBBBB",
+    "DDDKWWKDCCCCCCCDKWWKDDDD",
+    "....KK..........KK......",
+  ],
+  // A long, low wedge: barely two rows above the wheels.
+  lambo: [
+    ".........LLLLLLL..........",
+    "....LLLLGGGGGGGGGLLLLLLL..",
+    "HLLLBBBBBBBBBBBBBBBBBBBBLT",
+    "BBBBKKKKBBBBBBBBBBBKKKKBBB",
+    "DDDDKWWKDDDDDDDDDDDKWWKDDD",
+    ".....KK.............KK....",
+  ],
+  // A bubble canopy, a pointed nose, a low lip on the tail and a cluster of exhausts.
   pagani: [
-    "...........LLLL.......LLLLLL",
-    ".........LGGGGGGL.......BB..",
-    "...LLLLLLGGGGGGGGLLLLLBBBB..",
-    "HLLBBBBBBBBBBBBBBBBBBBBBBBBT",
-    ".BBBKKKKBBBBBBBBBBBBBKKKKBBE",
-    "..DDKWWKDDDDDDDDDDDDDKWWKDDE",
-    ".....KK..............KK.....",
+    "...........LLLL............",
+    ".........LGGGGGGL.......LLL",
+    "...LLLLLLGGGGGGGGLLLLLLLBBB",
+    "HLLBBBBBBBBBBBBBBBBBBBBBBBT",
+    ".BBBKKKKBBBBBBBBBBBBBKKKKBE",
+    "..DDKWWKDDDDDDDDDDDDDKWWKDE",
+    ".....KK..............KK....",
   ],
 } as const;
 type CarKind = keyof typeof CARS;
@@ -359,6 +381,8 @@ function vegas(s: MotionScene): Live {
     lambo: ["#a6ff3a", "#ffd23a", "#ff7a1c"],
     ferrari: ["#e0202a"],
     pagani: ["#c8ccd6", "#2a6ad0"],
+    bmw: ["#1c69d4", "#f2f2f2", "#16161c", "#1f5a3a", "#e8c21a", "#8a929e"],
+    cadillac: ["#101014", "#101014", "#f0f0f4", "#3a3c44"],
   };
   const LIGHT_ON = hex("#fff3c0");
   const TAIL = hex("#ff3040");
@@ -369,20 +393,22 @@ function vegas(s: MotionScene): Live {
     const roll = Math.random();
     const kind: CarKind = special
       ? pick(["lambo", "ferrari", "pagani"] as const)
-      // Sports cars most often, then limos, then Lamborghinis, Paganis and Ferraris.
-      : roll < 0.55 ? "sport" : roll < 0.83 ? "limo" : roll < 0.92 ? "lambo" : roll < 0.965 ? "pagani" : "ferrari";
+      // Most to least often: sports cars, BMWs, Cadillacs, Lamborghinis, limos, Ferraris, Paganis.
+      : roll < 0.3 ? "sport" : roll < 0.52 ? "bmw" : roll < 0.7 ? "cadillac" : roll < 0.82 ? "lambo"
+        : roll < 0.91 ? "limo" : roll < 0.96 ? "ferrari" : "pagani";
     const body = hex(pick(PAINT[kind]));
     const len = CARS[kind][0].length;
     // Supercars are quicker.
-    const speed = (kind === "limo" ? rand(22, 30) : kind === "sport" ? rand(34, 46) : rand(46, 60)) * (lane ? 1 : 0.85);
+    const speed = (kind === "limo" ? rand(22, 30) : kind === "cadillac" ? rand(26, 36) : kind === "sport" || kind === "bmw" ? rand(34, 46) : rand(46, 60)) * (lane ? 1 : 0.85);
     const vx = lane === 0 ? speed : -speed;
     cars.push({
       kind, lane, vx, x: vx > 0 ? -len - 2 : w + 2,
       colors: {
         B: lane ? body : shade(body, 0.8), D: shade(body, lane ? 0.55 : 0.45), L: brighten(body, lane ? 1.18 : 1.05),
-        // Limos have dark tinted glass.
-        G: hex(kind === "limo" ? (lane ? "#2c3648" : "#232b3a") : lane ? "#5a8ac0" : "#46709c"),
+        // Limos and Cadillacs have dark tinted glass.
+        G: hex(kind === "limo" || kind === "cadillac" ? (lane ? "#2c3648" : "#232b3a") : lane ? "#5a8ac0" : "#46709c"),
         K: hex("#0a0a0e"), W: hex(lane ? "#c0c4cc" : "#8a8e98"), H: LIGHT_ON, T: TAIL, Y: hex("#ffd23a"), E: hex("#ff9f1c"),
+        C: hex(lane ? "#dce0e8" : "#a8acb6"), P: hex("#5ac8fa"), Q: hex("#1c3fa0"), R: hex("#e0202a"),
       },
     });
   };
