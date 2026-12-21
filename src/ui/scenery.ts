@@ -32,6 +32,8 @@ interface Live {
   frame(p: Pen, t: number, dt: number): void;
   /** The game's moments: "small" for bets and new cards, "big" for all-ins and wins. */
   beat?(size: "small" | "big"): void;
+  /** Frames a second; 30 unless something moves fast enough to stutter at that (cars). */
+  fps?: number;
 }
 
 // ------------------------------------------------------------------ helpers
@@ -252,21 +254,64 @@ const PLANE_NEAR = [
   "........R.......",
 ];
 
-// Cars on the Strip, facing left (turned around to drive right). B body,
-// D its shadow, G glass, K tires, W hubs, H headlight, T taillight, Y a badge,
-// E exhaust. Everyday SUVs and sports cars, and now and then a supercar.
+// Cars on the Strip, side on, facing left (turned around to drive right).
+// B body, L its lit top edge, D the shadowed sill, G glass, K tires, W hubs,
+// H headlight, T taillight, Y a badge, E exhausts. Everyday SUVs and sports
+// cars, and now and then a supercar: a long, sharp wedge, a
+// long-hood coupe with a badge and a spoiler, and a bubble canopy with a
+// cluster of exhausts.
 const CARS = {
-  suv: ["....BBBBBBBBBB....", "...BGGGBGGGGBGGB..", "..BBGGGBGGGGBGGBB.", "HBBBBBBBBBBBBBBBBT", "BBBBBBBBBBBBBBBBBB", "DDKWKDDDDDDDDKWKDD", "..KKK........KKK.."],
-  sport: [".....BBBBBB.......", "...BBGGGGGBBB.....", "HBBBBBBBBBBBBBBBBT", "DDKWKDDDDDDDKWKDDD", "..KKK.......KKK..."],
-  // A long, low wedge with a sharp nose.
-  lambo: [".......BBBBBB.......", "....BBBGGGGGGBBBBB..", "HBBBBBBBBBBBBBBBBBBT", "DDDKWKDDDDDDDDDKWKDD", "...KKK.........KKK.."],
-  // Curvy, with a prancing badge and a lip spoiler.
-  ferrari: [".......BBBBB.......", ".....BBGGGGGBB....B", "HBBBBBBBBBBBBBBBBBT", "DDKWKDDYDDDDDDKWKDD", "..KKK.........KKK.."],
-  // A teardrop canopy and four exhausts in a cluster at the back.
-  pagani: [".......GGGGG........", "......BGGGGGBB......", "HBBBBBBBBBBBBBBBBBBT", "DDKWKDDDDDDDDDDKWKDE", "..KKK..........KKK.."],
+  suv: [
+    "....LLLLLLLLLLLLLL....",
+    "...LGGGBGGGGGBGGGGL...",
+    "..LGGGGBGGGGGBGGGGBL..",
+    "HLBBBBBBBBBBBBBBBBBBLT",
+    "BBBBBBBBBBBBBBBBBBBBBB",
+    "BBBKKKKBBBBBBBBKKKKBBB",
+    "DDDKWWKDDDDDDDDKWWKDDD",
+    "....KK..........KK....",
+  ],
+  sport: [
+    "..........LLLLLL........",
+    "........LLGGGGGGLLL.....",
+    "....LLLLGGGGGGGGGBBLLLL.",
+    "HLLLBBBBBBBBBBBBBBBBBBBT",
+    "BBBBKKKKBBBBBBBBBKKKKBBB",
+    "DDDDKWWKDDDDDDDDDKWWKDDD",
+    ".....KK...........KK....",
+  ],
+  lambo: [
+    "..........LLLLLL..........",
+    "......LLLLGGGGGGLLL.......",
+    "..LLLLBBGGGGGGGGGGBLLLLLL.",
+    "HLBBBBBBBBBBBBBDBBBBBBBBBT",
+    "BBBBKKKKBBBBBBBBBBBKKKKBBB",
+    "DDDDKWWKDDDDDDDDDDDKWWKDDD",
+    ".....KK.............KK....",
+  ],
+  ferrari: [
+    "............LLLL.........",
+    "..........LLGGGGLL.......",
+    "....LLLLLLGGGGGGGBLLLLL.L",
+    "HLLLBBBBBBBBBBBBBBBBBBBLT",
+    "BBBBKKKKBBBBYBBBBBKKKKBBB",
+    "DDDDKWWKDDDDDDDDDDKWWKDDD",
+    ".....KK............KK....",
+  ],
+  pagani: [
+    "...........LLLL...........",
+    ".........LGGGGGGL.........",
+    ".....LLLLGGGGGGGGLLLLLL...",
+    "HLLLLBBBBBBBBBBBBBBBBBBLLT",
+    "BBBBKKKKBBBBBBBBBBBKKKKBBE",
+    "DDDDKWWKDDDDDDDDDDDKWWKDDE",
+    ".....KK.............KK....",
+  ],
 } as const;
 type CarKind = keyof typeof CARS;
 const shade = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
+/** Lighter, for the edge that catches the light (dark paint gets a little lift). */
+const brighten = (c: RGB, k: number): RGB => c.map((v) => Math.min(255, v * k + 22)) as RGB;
 
 function vegas(s: MotionScene): Live {
   const { w, h, notes } = s;
@@ -330,8 +375,9 @@ function vegas(s: MotionScene): Live {
     cars.push({
       kind, lane, vx, x: vx > 0 ? -len - 2 : w + 2,
       colors: {
-        B: lane ? body : shade(body, 0.8), D: shade(body, lane ? 0.55 : 0.45), G: hex(lane ? "#5a8ac0" : "#46709c"),
-        K: hex("#0a0a0e"), W: hex("#8a8e98"), H: LIGHT_ON, T: TAIL, Y: hex("#ffd23a"), E: hex("#ff9f1c"),
+        B: lane ? body : shade(body, 0.8), D: shade(body, lane ? 0.55 : 0.45), L: brighten(body, lane ? 1.18 : 1.05),
+        G: hex(lane ? "#5a8ac0" : "#46709c"),
+        K: hex("#0a0a0e"), W: hex(lane ? "#c0c4cc" : "#8a8e98"), H: LIGHT_ON, T: TAIL, Y: hex("#ffd23a"), E: hex("#ff9f1c"),
       },
     });
   };
@@ -401,7 +447,7 @@ function vegas(s: MotionScene): Live {
         const right = c.vx > 0;
         const x = Math.round(c.x);
         // Wheels on the lane: the far one just past the curb, the near one at the bottom.
-        const y = (c.lane === 0 ? roadTop + Math.round(span * 0.45) : bottom - 1) - rows.length + 1;
+        const y = (c.lane === 0 ? roadTop + Math.round(span * 0.6) : bottom - 1) - rows.length + 1;
         // Headlight beams on the road ahead, brighter (and longer) on a big moment.
         const lightRow = rows.findIndex((r) => r.includes("H"));
         const front = right ? x + len : x - 1;
@@ -448,6 +494,8 @@ function vegas(s: MotionScene): Live {
       flare = size === "big" ? 1.4 : 0.4;
       if (size === "big") { allOn = 1.4; fly(); drive(1, true); }
     },
+    // The traffic moves up to a pixel a frame at 60, so it glides instead of jumping.
+    fps: 60,
   };
 }
 
@@ -1085,13 +1133,13 @@ let raf = 0;
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const running = () => Boolean(enabled && live && img && !document.hidden && !reduced());
 
-/** Put the moving layer in the page (just above the still backdrop). */
 /** The open part of the table, top and bottom in screen pixels (set by the table screen). */
 let openSky: [number, number] | null = null;
 export function setOpenSky(top: number, bottom: number): void {
   openSky = bottom - top > 20 ? [top, bottom] : null;
 }
 
+/** Put the moving layer in the page (just above the still backdrop). */
 export function initMotion(c: HTMLCanvasElement): void {
   canvas = c;
   ctx = c.getContext("2d");
@@ -1133,8 +1181,8 @@ function tick(now: number): void {
   raf = 0;
   if (!running()) return;
   const dt = last ? (now - last) / 1000 : 0;
-  // About 30 frames a second is plenty for pixel art (and easier on batteries).
-  if (last && dt < 1 / 32) {
+  // About 30 frames a second is plenty for most pixel art (and easier on batteries).
+  if (last && dt < 1 / ((live?.fps ?? 30) + 2)) {
     raf = requestAnimationFrame(tick);
     return;
   }
