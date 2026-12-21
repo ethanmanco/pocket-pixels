@@ -372,7 +372,7 @@ const JELLY = [
   ["..XXX..", ".XXXXX.", "XXLXXLX", ".XXXXX.", ".T.T.T.", "T.T.T.T", ".T.T.T."],
 ];
 const EYE = hex("#0a0a14");
-// A fishing boat on the surface, bow to the left: mast, cabin, trim, hull.
+// A boat on the surface, bow to the left: mast, cabin, trim, hull.
 const BOAT = [
   "..............M.........",
   "..............M.........",
@@ -407,14 +407,11 @@ function ocean(s: MotionScene): Live {
   const fish = movers();
   const fishDue = every(2.5, 6, 0.8);
   // About once a minute a boat chugs by on the surface, up under the status
-  // bar's blur on a phone, trailing a fishing line with a worm on the hook.
+  // bar's blur on a phone, with a little wake behind it.
   const boats = movers();
   const boatDue = every(50, 75, rand(10, 20));
   const boatScale = s.wide ? 2 : 1;
   const TOP = 5; // the canvas bleeds about 5 art pixels past the screen's top
-  const LINE = hex("#a8c4d4");
-  const HOOK = hex("#d8dce8");
-  const WORM = hex("#ff8fb3");
   const deep = () => Math.round(rand(h * 0.08, h * 0.8));
   const COLORS = hexes(["#ff9f1c", "#ffd166", "#ff6b9d", "#36e2ff", "#b9a8ff", "#7cff9b"]);
   const school = (n: number, speed: number) => {
@@ -478,22 +475,10 @@ function ocean(s: MotionScene): Live {
         boats.add({ ...go, y: TOP + 1, frames: [BOAT], colors: BOAT_COLORS, scale: boatScale, bob: 0.6 });
       }
       for (const b of boats.list) {
-        // The line hangs from the stern and trails behind, swaying a little.
         const width = BOAT[0]!.length * boatScale;
         const sternX = b.right ? b.x : b.x + width - 1;
         const sternY = TOP + 1 + 7 * boatScale;
         const back = b.right ? -1 : 1;
-        const len = Math.round(h * (s.wide ? 0.16 : 0.12));
-        let hx = sternX, hy = sternY;
-        for (let k = 0; k < len; k++) {
-          hx = Math.round(sternX + back * k * 0.35 + Math.sin(t * 1.3 + k * 0.12) * (k / len) * 2);
-          hy = sternY + k;
-          p.mix(hx, hy, LINE, 0.55);
-        }
-        // A hook curling back up, with a wiggling worm on it.
-        for (const [dx, dy] of [[0, 1], [0, 2], [0, 3], [-1, 4], [-2, 3]] as const) p.put(hx + dx, hy + dy, HOOK);
-        const wiggle = Math.sin(t * 6) > 0 ? 1 : 0;
-        for (const [dx, dy] of [[-2, 2], [-3, 1 + wiggle], [-2, 1]] as const) p.put(hx + dx, hy + dy, WORM);
         // A short wake of bubbles behind it.
         for (let i = 0; i < 6; i++) {
           const wx = Math.round(sternX + back * (2 + i * 3 + rand(0, 2)));
