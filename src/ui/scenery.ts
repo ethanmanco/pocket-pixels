@@ -307,7 +307,7 @@ const CARS = {
     "CHBBBBBBBBBBBBBBBBBBBBBT",
     "CCBBBBBBBBBBBBBBBBBBBBBB",
     "BBBKKKKBBBBBBBBBKKKKBBBB",
-    "DDDKWWKDCCCCCCCDKWWKDDDD",
+    "DDDKWWKDDDDDDDDDKWWKDDDD",
     "....KK..........KK......",
   ],
   // A long, low wedge with a carbon wing on the tail.
