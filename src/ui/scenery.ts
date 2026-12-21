@@ -389,7 +389,7 @@ const BOAT_COLORS = { M: hex("#d8dce8"), C: hex("#eef0f6"), W: hex("#36e2ff"), T
 function ocean(s: MotionScene): Live {
   const { w, h } = s;
   // The sea floor the still scene drew (space.ts), along the bottom edge.
-  const floor = s.notes.seaFloor ?? [];
+  const floor = s.notes.ground ?? [];
   const floorY = (x: number) => floor[Math.max(0, Math.min(floor.length - 1, x))] ?? h - 8;
   // A little seaweed in among the coral, swaying in the current.
   const WEED = hexes(["#137044", "#1b8a52", "#27a862"]);
@@ -647,8 +647,33 @@ function jungle(s: MotionScene): Live {
 
 const OWL = [["WW.....WW", ".WWW.WWW.", "..WWWWW..", "...WEW...", "....W...."], [".........", "WWWW.WWWW", "..WWWWW..", "...WEW...", "....W...."]];
 
+// A penguin, facing left, in two waddling steps.
+const PENGUIN = [
+  ["..KKK.", "OKEKK.", ".KWWKK", ".KWWKK", ".KWWKK", "..WWK.", ".O..O."],
+  ["..KKK.", "OKEKK.", ".KWWKK", ".KWWKK", "KKWWK.", "..WWK.", "..OO.."],
+];
+const PENGUIN_COLORS = { K: hex("#14141c"), W: hex("#f4f4f8"), E: hex("#ffffff"), O: hex("#ff9f1c") };
+
 function arctic(s: MotionScene): Live {
   const { w, h } = s;
+  // The snowdrifts the still scene drew (space.ts) along the bottom edge.
+  const ground = s.notes.ground ?? [];
+  const groundY = (x: number) => ground[Math.max(0, Math.min(ground.length - 1, Math.round(x)))] ?? h - 10;
+  const WHITE: RGB = [255, 255, 255];
+  // Glints: spots on the drifts that sparkle now and then.
+  const glints = Array.from({ length: Math.max(6, Math.round(w / 10)) }, () => {
+    const x = Math.floor(rand(0, w));
+    return { x, y: groundY(x) + Math.floor(rand(0, 3)), sp: rand(0.6, 1.6), ph: rand(0, 7) };
+  });
+  // Gusts of wind lift snow off the crests of the drifts.
+  type Flake = { x: number; y: number; vx: number; vy: number; age: number };
+  const flakes: Flake[] = [];
+  const gustDue = every(6, 12, rand(1, 3));
+  let gust = 0;
+  let wind = 1;
+  // Now and then a penguin waddles along the snow.
+  let penguin: { x: number; vx: number; age: number } | null = null;
+  const penguinDue = every(35, 70, rand(8, 16));
   const AURORA = hexes(["#0c3a4a", "#137a64", "#2fd49a", "#8affc8"]);
   const FRINGE = hex("#3a2470");
   const stars = twinkler(Math.round((w * h) / 1800), w, 0, h * 0.6, hexes(["#ffffff", "#cfe3ff"]));
@@ -678,10 +703,53 @@ function arctic(s: MotionScene): Live {
         owls.add({ ...go, y: Math.round(h * rand(0.45, 0.6)), frames: OWL, fps: 3, colors: { W: hex("#eef4ff"), E: hex("#ffd166") }, bob: 3 });
       }
       owls.frame(p, dt);
+
+      for (const g of glints) {
+        const v = Math.sin(t * g.sp + g.ph);
+        if (v < 0.9) continue;
+        p.put(g.x, g.y, WHITE);
+        if (v > 0.97) for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) p.mix(g.x + dx, g.y + dy, WHITE, 0.6);
+      }
+      if (gustDue(dt)) { gust = rand(2, 3.5); wind = Math.random() < 0.5 ? -1 : 1; }
+      if (gust > 0) {
+        gust -= dt;
+        for (let i = 0; i < 3; i++) {
+          const x = rand(0, w);
+          // Off the higher crests only.
+          if (groundY(x) > groundY(x - 3) || groundY(x) > groundY(x + 3)) continue;
+          flakes.push({ x, y: groundY(x), vx: wind * rand(18, 34), vy: -rand(3, 9), age: 0 });
+        }
+      }
+      for (let i = flakes.length - 1; i >= 0; i--) {
+        const f = flakes[i]!;
+        f.age += dt;
+        f.vy += 6 * dt;
+        f.x += f.vx * dt;
+        f.y += f.vy * dt;
+        if (f.age > 1.6 || f.y > groundY(f.x) + 1) { flakes.splice(i, 1); continue; }
+        p.mix(Math.round(f.x), Math.round(f.y), WHITE, 0.85 * (1 - f.age / 1.6));
+      }
+      if (!penguin && penguinDue(dt)) {
+        const go = across(w, rand(6, 9), 8);
+        penguin = { ...go, age: 0 };
+      }
+      if (penguin) {
+        const pg = penguin;
+        pg.age += dt;
+        pg.x += pg.vx * dt;
+        if ((pg.vx > 0 && pg.x > w + 8) || (pg.vx < 0 && pg.x < -10)) penguin = null;
+        else {
+          const step = Math.floor(pg.age * 4) % 2;
+          const rows = PENGUIN[step]!;
+          // Feet on the snow, with a little sway as it waddles.
+          const y = groundY(pg.x + 3) - rows.length + 1 - (step ? 0 : 1);
+          sprite2(p, pg.vx > 0 ? flip(rows) : rows, Math.round(pg.x), y, PENGUIN_COLORS);
+        }
+      }
     },
     beat(size) {
       glow = size === "big" ? 1.5 : 0.6;
-      if (size === "big") shooting.add(true);
+      if (size === "big") { shooting.add(true); gust = 3; }
     },
   };
 }
@@ -743,6 +811,18 @@ function volcano(s: MotionScene): Live {
     const [cx, cy] = notes.crater;
     for (let i = 0; i < n; i++) blobs.push({ x: cx + rand(-2, 2), y: cy, vx: rand(-14, 14), vy: -rand(20, 38), age: 0, c: pick(LAVA.slice(1)) });
   };
+  // Fireballs shot up now and then, from the lava river (and on a wide
+  // screen the crater too), trailing fire, then splashing back down.
+  type Fireball = { x: number; y: number; vx: number; vy: number; trail: [number, number][] };
+  const fireballs: Fireball[] = [];
+  const fireDue = every(3.5, 8, rand(1, 3));
+  const FIRE_CORE = hex("#fff3b0");
+  const shoot = () => {
+    const fromCrater = notes.crater && Math.random() < 0.4;
+    const x = fromCrater ? notes.crater![0] : rand(w * 0.05, w * 0.95);
+    const y = fromCrater ? notes.crater![1] : riverTop(Math.round(x));
+    fireballs.push({ x, y, vx: rand(-10, 10), vy: -rand(55, 80), trail: [] });
+  };
   let surge = 0;
   let flow = 0;
   const river = cached(12, (_t, put) => {
@@ -771,9 +851,42 @@ function volcano(s: MotionScene): Live {
         p.put(Math.round(b.x), Math.round(b.y), b.c);
         if (b.age < 1) p.mix(Math.round(b.x), Math.round(b.y) + 1, LAVA[1]!, 0.6);
       }
+      if (fireDue(dt)) { shoot(); if (Math.random() < 0.35) shoot(); }
+      for (let i = fireballs.length - 1; i >= 0; i--) {
+        const f = fireballs[i]!;
+        f.trail.unshift([Math.round(f.x), Math.round(f.y)]);
+        if (f.trail.length > 18) f.trail.pop();
+        f.vy += 40 * dt;
+        f.x += f.vx * dt;
+        f.y += f.vy * dt;
+        if (f.vy > 0 && f.y >= riverTop(Math.round(f.x))) {
+          // A splash where it lands.
+          for (let k = 0; k < 5; k++) blobs.push({ x: f.x, y: f.y - 1, vx: rand(-12, 12), vy: -rand(10, 22), age: 1.2, c: pick(LAVA.slice(1)) });
+          fireballs.splice(i, 1);
+          continue;
+        }
+        // A flickering trail of fire, two pixels wide, fading out behind it.
+        f.trail.forEach(([tx, ty], k) => {
+          const a = 0.85 * (1 - k / f.trail.length);
+          const c = LAVA[k < 4 ? 3 : k < 9 ? 2 : 1]!;
+          p.mix(tx, ty + 1, c, a);
+          p.mix(tx + 1, ty + 1, c, a * (Math.random() < 0.6 ? 1 : 0.4));
+          if (k > 3 && Math.random() < 0.25) p.mix(tx + (Math.random() < 0.5 ? -1 : 2), ty + 1, LAVA[1]!, a);
+        });
+        // The ball: a soft glow, an orange rim and a white-hot core.
+        const x = Math.round(f.x) - 1, y = Math.round(f.y);
+        for (let dy = -2; dy <= 4; dy++) for (let dx = -2; dx <= 4; dx++) {
+          const d = Math.hypot(dx - 1, dy - 1);
+          if (d > 1.6 && d < 3.2) p.mix(x + dx, y + dy, LAVA[1]!, 0.45);
+        }
+        for (let dy = 0; dy < 3; dy++) for (let dx = -1; dx <= 3; dx++) p.put(x + dx, y + dy, LAVA[2]!);
+        for (let dx = 0; dx < 3; dx++) { p.put(x + dx, y - 1, LAVA[2]!); p.put(x + dx, y + 3, LAVA[2]!); }
+        for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) p.put(x + dx, y + dy, dx === 1 && dy === 1 ? FIRE_CORE : LAVA[3]!);
+      }
     },
     beat(size) {
       toss(size === "big" ? 26 : 6);
+      if (size === "big") for (let i = 0; i < 4; i++) shoot();
       surge = size === "big" ? 1.5 : 0.6;
     },
   };

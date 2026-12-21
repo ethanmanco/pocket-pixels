@@ -256,7 +256,7 @@ function ocean(p: Paint): void {
   const bottom = h - Math.round(BLEED / PX);
   const sand = p.wide ? 5 : 3;
   const floorY = (x: number) => Math.round(bottom - sand + Math.sin(x * 0.07) + Math.sin(x * 0.023) * 1.5);
-  p.notes.seaFloor = Array.from({ length: w }, (_, x) => floorY(x));
+  p.notes.ground = Array.from({ length: w }, (_, x) => floorY(x));
   for (let x = 0; x < w; x++) {
     const top = floorY(x);
     for (let y = top; y < h; y++) {
@@ -542,25 +542,75 @@ function arctic(p: Paint): void {
 
   // (The aurora ripples in scenery.ts.)
 
-  // Two ranges of mountains with snowy peaks.
-  for (const [body, cap, base, tall] of [["#1a2c44", "#cbd9ea", 0.78, 0.3], ["#0e1a2c", "#a8bcd4", 0.86, 0.22]] as const) {
-    const B = hex(body);
-    const C = hex(cap);
-    const peaks: [number, number][] = [];
-    for (let x = -20; x < w + 20; x += 18 + rng.int(26)) peaks.push([x, h * (base - tall * (0.4 + rng.next() * 0.6))]);
+  // Jagged peaks lit from the left: white above the snow line, with a sunlit
+  // face and a shadowed one, and streaks of snow down the gullies. Below the
+  // snow line the rock stays dark, so the game's text reads over it. A phone
+  // gets the back range only (the front one would sit behind the text).
+  const ranges = [
+    { base: 0.8, tall: 0.34, rock: ["#2c4466", "#1a2a44"], snow: ["#ffffff", "#e4eefc", "#a9bfdc"] },
+    { base: 0.88, tall: 0.25, rock: ["#1c2e48", "#0f1a2e"], snow: ["#f4f8ff", "#d2e0f4", "#8ea6c8"] },
+  ].slice(0, p.wide ? 2 : 1);
+  for (const r of ranges) {
+    const ROCK = hexes(r.rock);
+    const SNOW = hexes(r.snow);
+    const peaks: { x: number; y: number; slope: number }[] = [];
+    for (let x = -24; x < w + 24; x += 16 + rng.int(24)) {
+      peaks.push({ x, y: h * (r.base - r.tall * (0.35 + rng.next() * 0.65)), slope: 0.75 + rng.next() * 0.5 });
+    }
+    // A little jaggedness along every ridge, and a few gullies that carry
+    // streaks of snow down below the snow line, two pixels wide.
+    const jag = Array.from({ length: w }, () => rng.int(3));
+    const gullies = new Array<number>(w + 1).fill(0);
+    for (let x = 0; x < w; x++) {
+      if (rng.next() < 0.05) gullies[x] = gullies[x + 1] = h * r.tall * (0.06 + rng.next() * 0.16);
+    }
     for (let x = 0; x < w; x++) {
       let top = h;
-      for (const [px, py] of peaks) top = Math.min(top, py + Math.abs(x - px) * 0.9);
-      top = Math.round(top);
+      let owner = peaks[0]!;
+      for (const pk of peaks) {
+        const t = pk.y + Math.abs(x - pk.x) * pk.slope;
+        if (t < top) { top = t; owner = pk; }
+      }
+      top = Math.round(top + (jag[x]! === 0 ? 1 : 0));
+      const lit = x <= owner.x;
+      // The snow line, ragged, with a few long streaks down the gullies.
+      const line = h * (r.base - r.tall * 0.5) + Math.sin(x * 0.31 + owner.x) * 2 + Math.sin(x * 0.11) * 3;
+      const gully = gullies[x]! * (lit ? 1 : 0.6);
       for (let y = Math.max(0, top); y < h; y++) {
-        const snowLine = top + 3 + ((x * 7) % 3);
-        p.put(x, y, y < snowLine && top < h * base - 2 ? C : B);
+        const d = y - top;
+        if (y < line + gully || d < 2) {
+          // Snow: brightest on the lit face, with a white ridge line on top.
+          const c = d === 0 && lit ? SNOW[0]! : lit ? (dither(x, y) < 0.8 ? SNOW[0]! : SNOW[1]!) : d < 2 ? SNOW[1]! : SNOW[2]!;
+          p.put(x, y, c);
+        } else {
+          // Rock, with a few faint snowy ledges across it.
+          const ledge = (y + (x >> 1)) % 13 === 0 && dither(x, y) < 0.4 && y < line + h * r.tall * 0.25;
+          p.put(x, y, ledge ? SNOW[2]! : ROCK[lit ? 0 : 1]!);
+        }
       }
     }
   }
-  // Snow on the ground.
-  const SNOW = hexes(["#a8c4dc", "#cfe0f0"]);
-  for (let y = Math.round(h * 0.94); y < h; y++) for (let x = 0; x < w; x++) p.put(x, y, SNOW[dither(x, y) < 0.5 ? 0 : 1]!);
+
+  // Snowdrifts along the bottom edge, in two layers: rolling crests, bright
+  // where the light catches them and blue in the hollows. (Glints, blowing
+  // snow and the odd penguin are in scenery.ts.)
+  const bottom = h - Math.round(BLEED / PX);
+  const deep = p.wide ? 9 : 6;
+  const DRIFT = hexes(["#ffffff", "#dce8f6", "#b4c8e2", "#8aa4c8"]);
+  const back = (x: number) => Math.round(bottom - deep - 2 + Math.sin(x * 0.045 + 1) * 2.5 + Math.sin(x * 0.11) * 1.2);
+  const front = (x: number) => Math.round(bottom - deep + Math.sin(x * 0.06) * 2 + Math.sin(x * 0.017 + 2) * 2);
+  p.notes.ground = Array.from({ length: w }, (_, x) => front(x));
+  for (let x = 0; x < w; x++) {
+    for (let y = back(x); y < h; y++) p.put(x, y, y === back(x) ? DRIFT[2]! : DRIFT[3]!);
+    const top = front(x);
+    // Facing the light (rising to the right) is bright; falling away is shaded.
+    const facing = front(x + 1) - top <= 0;
+    for (let y = top; y < h; y++) {
+      const d = y - top;
+      const c = d === 0 ? DRIFT[0]! : d < 3 ? (facing ? DRIFT[0]! : DRIFT[1]!) : dither(x, y) < 0.5 ? DRIFT[1]! : DRIFT[2]!;
+      p.put(x, y, c);
+    }
+  }
 }
 
 function desert(p: Paint): void {
