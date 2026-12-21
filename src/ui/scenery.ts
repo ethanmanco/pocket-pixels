@@ -232,7 +232,17 @@ function space(s: MotionScene): Live {
   };
 }
 
-const PLANE = ["..X....", "XXXXXXX", "..X...."];
+// Planes face left. Far ones are a speck; near ones are an airliner with lit
+// windows. R and S mark the red light and the white strobe (drawn by hand).
+const PLANE_FAR = ["..X....", "XXXXXXX", "..X...."];
+const PLANE_NEAR = [
+  ".........XX...XS",
+  "........XXX..XXX",
+  ".XWXWXWXWXWXWXXX",
+  "XXXXXXXXXXXXXXX.",
+  ".......XXX......",
+  "........R.......",
+];
 
 function vegas(s: MotionScene): Live {
   const { w, h, notes } = s;
@@ -248,7 +258,20 @@ function vegas(s: MotionScene): Live {
   const BULB_OFF = hex("#7a5a2a");
   let flash = 0;
   const planes = movers();
-  const planeDue = every(14, 30, rand(3, 8));
+  const planeDue = every(7, 15, rand(1, 4));
+  const PLANE_BODY = hex("#6a6290");
+  const fly = () => {
+    // Mostly through the open middle of the sky, some far off up high.
+    const near = Math.random() < 0.65;
+    const go = across(w, near ? rand(20, 28) : rand(7, 10), 34);
+    planes.add({
+      ...go, y: Math.round(h * (near ? rand(0.2, 0.55) : rand(0.04, 0.16))),
+      vy: near ? rand(-1.2, 0.6) : 0,
+      frames: [near ? PLANE_NEAR : PLANE_FAR],
+      colors: { X: near ? PLANE_BODY : hex("#3a3452"), W: hex("#ffd166"), S: PLANE_BODY, R: PLANE_BODY },
+      scale: near ? 2 : 1,
+    });
+  };
   const BEAM = hex("#241a3a");
   const skyline = notes.skyline ?? [];
   const stars = twinkler(Math.round((w * h) / 2500), w, 0, h * 0.4, hexes(["#ffffff", "#ffe9b0"]));
@@ -296,21 +319,31 @@ function vegas(s: MotionScene): Live {
         p.put(x, y, on ? BULB_ON : BULB_OFF);
       });
       // Now and then a plane goes over, its lights blinking.
-      if (planeDue(dt)) {
-        const go = across(w, rand(8, 13), 8);
-        planes.add({ ...go, y: Math.round(h * rand(0.04, 0.13)), frames: [PLANE], colors: { X: hex("#2e2840") } });
-      }
+      if (planes.list.length < 3 && planeDue(dt)) fly();
       planes.frame(p, dt);
       for (const m of planes.list) {
+        const rows = m.frames[0]!;
+        const wide = rows[0]!.length;
         const x = Math.round(m.x);
-        const y = Math.round(m.y) + 1;
-        p.put(m.right ? x + 6 : x, y, hex("#ff4f4f"));
-        if (Math.floor(m.age * 1.5) % 2 === 0 && (m.age * 1.5) % 1 < 0.25) p.put(x + 3, y - 1, [255, 255, 255]);
+        const y = Math.round(m.y);
+        const k = m.scale;
+        const at = (cx: number) => x + (m.right ? wide - 1 - cx : cx) * k;
+        const strobe = (m.age * 1.2) % 1 < 0.12;
+        const light = (cx: number, cy: number, c: RGB) => {
+          for (let dy = 0; dy < k; dy++) for (let dx = 0; dx < k; dx++) p.put(at(cx) + dx, y + cy * k + dy, c);
+        };
+        if (rows === PLANE_NEAR) {
+          if (Math.floor(m.age * 2) % 2 === 0) light(8, 5, hex("#ff4f4f"));
+          if (strobe) light(15, 0, [255, 255, 255]);
+        } else {
+          p.put(at(6), y + 1, hex("#ff4f4f"));
+          if (strobe) p.put(at(3), y, [255, 255, 255]);
+        }
       }
     },
     beat(size) {
       flash = size === "big" ? 1.2 : 0.5;
-      if (size === "big") allOn = 1.4;
+      if (size === "big") { allOn = 1.4; fly(); }
     },
   };
 }

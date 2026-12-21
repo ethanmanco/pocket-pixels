@@ -22,7 +22,7 @@ interface Look {
   grid?: { color: string; every: number; rowsOnly?: boolean };
   /** Marks across the rail at even steps: bamboo joints, planks. */
   notches?: { color: string; every: number };
-  /** Cobwebs in the felt's corners. */
+  /** Cobwebs strung across the table's corners, over the rail. */
   webs?: string;
   /** See-through felt: how solid the felt edge, felt and center are (0 to 1). The moving backdrop shows through. */
   glass?: [number, number, number];
@@ -48,7 +48,7 @@ const LOOKS: Record<Theme, Look> = {
   haunted: {
     colors: ["#050307", "#8c8a9e", "#4a4658", "#050307", "#8c8a9e", "#21152e", "#21152e"],
     glass: [0.35, 0.5, 0.5],
-    webs: "#4a3e5e",
+    webs: "#c8c2dc",
   },
   jungle: {
     colors: ["#0b0702", "#d9b56a", "#9c7a3c", "#0b0702", "#d9b56a", "#124528", "#124528"],
@@ -175,40 +175,50 @@ export function tableSVG(width: number, height: number, look: Look = LOOKS[theme
   }
 
   if (look.webs) {
-    // A web in each felt corner: threads fanning out from the corner, joined by rings.
+    // A web strung across each corner of the table, over the rail, where
+    // players can't cover it: threads fanning out from the corner, joined by
+    // rings that sag a little, like a real web. One has a small spider.
     const color = look.webs;
-    const len = Math.max(8, Math.round(Math.min(fr * 1.8, Math.min(w, h) * 0.22)));
-    const cx = felt + 2;
-    const cy = felt + 2;
+    const len = Math.max(10, Math.round(Math.min(radius * 2.1, Math.min(w, h) * 0.3)));
     const pts: [number, number][] = [];
-    const threads = 5;
+    const threads = 6;
     const ends: [number, number][] = [];
     for (let k = 0; k < threads; k++) {
       const a = (k / (threads - 1)) * (Math.PI / 2);
       ends.push([Math.cos(a), Math.sin(a)]);
-      for (let d = 0; d < len; d++) pts.push([cx + Math.round(Math.cos(a) * d), cy + Math.round(Math.sin(a) * d)]);
+      for (let d = 0; d < len; d++) pts.push([Math.round(Math.cos(a) * d), Math.round(Math.sin(a) * d)]);
     }
-    for (const ring of [0.3, 0.55, 0.8]) {
+    for (const ring of [0.3, 0.5, 0.7, 0.9]) {
       for (let k = 0; k + 1 < threads; k++) {
         const [ax, ay] = ends[k]!;
         const [bx, by] = ends[k + 1]!;
-        // Sagging a little toward the corner, like a real web.
         const r = len * ring;
         for (let t = 0; t <= 1; t += 1 / (r * 0.9)) {
-          const sag = 1 - 0.12 * Math.sin(Math.PI * t);
-          pts.push([cx + Math.round((ax + (bx - ax) * t) * r * sag), cy + Math.round((ay + (by - ay) * t) * r * sag)]);
+          const sag = 1 - 0.14 * Math.sin(Math.PI * t);
+          pts.push([Math.round((ax + (bx - ax) * t) * r * sag), Math.round((ay + (by - ay) * t) * r * sag)]);
         }
       }
     }
     const seen = new Set<string>();
+    let web = "";
     for (const [x, y] of pts) {
       for (const [px, py] of [[x, y], [w - 1 - x, y], [x, h - 1 - y], [w - 1 - x, h - 1 - y]] as const) {
         const key = `${px},${py}`;
-        if (seen.has(key) || !onFelt(px, py)) continue;
+        if (seen.has(key) || px < 0 || py < 0 || px >= w || py >= h) continue;
         seen.add(key);
-        body += `<rect x="${px}" y="${py}" width="1" height="1" fill="${color}"/>`;
+        web += `<rect x="${px}" y="${py}" width="1" height="1"/>`;
       }
     }
+    body += `<g fill="${color}" fill-opacity="0.8">${web}</g>`;
+    // The spider, hanging on its thread below the top right web.
+    const sx = w - 1 - Math.round(len * 0.55);
+    const drop = Math.round(len * 0.75);
+    for (let y = Math.round(len * 0.2); y < drop; y++) body += `<rect x="${sx}" y="${y}" width="1" height="1" fill="${color}" fill-opacity="0.7"/>`;
+    const SPIDER = ["X.X.X", ".XXX.", "XEXEX", ".XXX.", "X.X.X"];
+    const INK: Record<string, string> = { X: "#6a5a7e", E: "#ff3b3b" };
+    SPIDER.forEach((row, y) => [...row].forEach((ch, x) => {
+      if (INK[ch]) body += `<rect x="${sx - 2 + x}" y="${drop + y}" width="1" height="1" fill="${INK[ch]}"/>`;
+    }));
   }
 
   if (look.notches) {
