@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { chipBreakdown, pileColumns, stackColumn } from "../src/ui/chips";
+import { DENOMINATIONS, betColumns, chipBreakdown, pileColumns, stackColumn } from "../src/ui/chips";
 
 const values = (ds: { value: number }[]) => ds.map((d) => d.value);
 const sum = (ds: { value: number }[]) => ds.reduce((s, d) => s + d.value, 0);
 
 describe("chips", () => {
   it("breaks an amount into the fewest chips", () => {
-    expect(values(chipBreakdown(10))).toEqual([5, 5]);
-    expect(values(chipBreakdown(135))).toEqual([100, 25, 5, 5]);
-    expect(values(chipBreakdown(1613))).toEqual([1000, 500, 100, 5, 5, 1, 1, 1]);
+    expect(values(chipBreakdown(10))).toEqual([10]);
+    expect(values(chipBreakdown(40))).toEqual([25, 10, 5]);
+    expect(values(chipBreakdown(135))).toEqual([100, 25, 10]);
+    expect(values(chipBreakdown(1613))).toEqual([1000, 500, 100, 10, 1, 1, 1]);
     expect(chipBreakdown(0)).toEqual([]);
   });
 
@@ -18,12 +19,29 @@ describe("chips", () => {
 
   it("groups a pile into columns by color, capped in size", () => {
     const cols = pileColumns(1240, 5, 8);
-    expect(cols.map(values)).toEqual([[1000], [100, 100], [25], [5, 5, 5]]);
+    expect(cols.map(values)).toEqual([[1000], [100, 100], [25], [10], [5]]);
     expect(pileColumns(9000, 3, 4).map((c) => c.length)).toEqual([4, 4, 1]);
   });
 
   it("caps a bet stack's height", () => {
-    expect(stackColumn(40, 4)).toHaveLength(4);
+    expect(stackColumn(95, 4)).toHaveLength(4);
     expect(values(stackColumn(130, 6))).toEqual([100, 25, 5]);
+  });
+
+  it("draws a bet's exact chips, spilling into a second stack", () => {
+    expect(betColumns(10).map(values)).toEqual([[10]]);
+    expect(betColumns(335).map(values)).toEqual([[100, 100, 100, 25], [10]]);
+    for (const n of [5, 15, 40, 85, 335, 625, 1613]) expect(sum(betColumns(n).flat())).toBe(n);
+    // Only a bet needing more than eight chips is trimmed, smallest chips first.
+    const big = betColumns(4999);
+    expect(big).toHaveLength(2);
+    expect(big.every((c) => c.length <= 4)).toBe(true);
+    expect(values(big[0]!)).toEqual([1000, 1000, 1000, 1000]);
+  });
+
+  it("every chip color is its own", () => {
+    const faces = DENOMINATIONS.map((d) => d.face);
+    expect(new Set(faces).size).toBe(faces.length);
+    expect(values([...DENOMINATIONS])).toEqual([1000, 500, 100, 25, 10, 5, 1]);
   });
 });

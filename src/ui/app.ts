@@ -16,7 +16,7 @@ import { type RoomView, isValidCode, randomCode } from "../online/protocol";
 import { AVATAR_CHOICES, AVATAR_GROUPS, avatarBg, avatarName, avatarSVG } from "./avatars";
 import { cardBackEl, cardEl, cardList, emptySlotEl } from "./cards";
 import { type SizeKey, sizeChoices, stepBet } from "./bet-sizes";
-import { chipsSVG, pileColumns, stackColumn } from "./chips";
+import { betColumns, chipsSVG, pileColumns } from "./chips";
 import { DOWNLOAD_ICON, initInstall } from "./install";
 import { Effects, LUCKY, luckyKind } from "./effects";
 import { madeHand, startingHand } from "./hand-news";
@@ -1220,7 +1220,7 @@ export class TableApp {
     const el = document.createElement("div");
     el.className = amount >= 10_000 ? "bet bet--long" : "bet";
     el.dataset.seat = String(seat);
-    el.innerHTML = `${chipsSVG([stackColumn(amount, 4)], this.chipScale)}<span class="bet-amount">${fmt(amount)}</span>`;
+    el.innerHTML = `${chipsSVG(betColumns(amount, seat !== HUMAN && this.view.seats.length >= 5 ? 1 : 2), this.chipScale)}<span class="bet-amount">${fmt(amount)}</span>`;
     return el;
   }
 

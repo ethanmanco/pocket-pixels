@@ -8,13 +8,17 @@ export interface Denomination {
   stripe: string;
 }
 
+// Casino colors, each far from the others: gold 1,000, purple 500, black 100,
+// green 25, blue 10, red 5, white 1. Every chip gets a dark outline so it
+// stands out on any felt.
 export const DENOMINATIONS: readonly Denomination[] = [
-  { value: 1000, face: "#f0a202", shade: "#a86f00", stripe: "#fff4c2" },
-  { value: 500, face: "#8e44d6", shade: "#5a2690", stripe: "#f1e4ff" },
-  { value: 100, face: "#2b2d42", shade: "#14151f", stripe: "#f4f1de" },
-  { value: 25, face: "#2a9d4b", shade: "#18652f", stripe: "#f4f1de" },
-  { value: 5, face: "#d62839", shade: "#8c1622", stripe: "#f4f1de" },
-  { value: 1, face: "#e9e4d4", shade: "#a8a294", stripe: "#1d5fd1" },
+  { value: 1000, face: "#ffc21a", shade: "#b37a00", stripe: "#7a3d00" },
+  { value: 500, face: "#a04ef0", shade: "#5f22a6", stripe: "#ffffff" },
+  { value: 100, face: "#3a3c4e", shade: "#16171f", stripe: "#ffffff" },
+  { value: 25, face: "#22b24c", shade: "#0f6b2a", stripe: "#ffffff" },
+  { value: 10, face: "#2f74f0", shade: "#173f96", stripe: "#ffffff" },
+  { value: 5, face: "#ec2f40", shade: "#8e1220", stripe: "#ffffff" },
+  { value: 1, face: "#f4f0e2", shade: "#aaa392", stripe: "#e02a3a" },
 ];
 
 /** Fewest chips that make `amount`, biggest first. */
@@ -53,7 +57,20 @@ export function stackColumn(amount: number, maxHeight: number): Denomination[] {
   return chips.slice(0, maxHeight);
 }
 
-const W = 10; // chip width in pixels
+/**
+ * A bet in front of a player: the exact chips, biggest at the bottom, in up to
+ * `maxColumns` stacks of `maxHeight`. Only a bet needing more chips than that
+ * loses its smallest ones from the picture (the label shows the true amount).
+ */
+export function betColumns(amount: number, maxColumns = 2, maxHeight = 4): Denomination[][] {
+  const chips = chipBreakdown(amount).slice(0, maxColumns * maxHeight);
+  const cols: Denomination[][] = [];
+  for (let i = 0; i < chips.length; i += maxHeight) cols.push(chips.slice(i, i + maxHeight));
+  return cols;
+}
+
+const W = 10; // chip width in pixels, inside its outline
+const EDGE = "#0b0a14"; // the outline around every stack
 const SIDE = 2; // each chip's edge is 2 pixels tall
 const FACE = 3; // the top chip's face
 
@@ -63,6 +80,11 @@ function rect(x: number, y: number, w: number, h: number, fill: string): string 
 
 function columnRects(col: Denomination[], x: number, bottom: number): string {
   let out = "";
+  if (!col.length) return out;
+  // A dark outline down both sides of the stack (the top face gets a dark rim below).
+  const height = col.length * SIDE + FACE;
+  out += rect(x - 1, bottom - height + 1, 1, height - 1, EDGE) + rect(x + W, bottom - height + 1, 1, height - 1, EDGE);
+
   // Draw from the bottom chip up; each chip shows its striped edge.
   col.forEach((d, i) => {
     const y = bottom - (i + 1) * SIDE;
@@ -74,7 +96,7 @@ function columnRects(col: Denomination[], x: number, bottom: number): string {
   const top = col[col.length - 1];
   if (top) {
     const y = bottom - col.length * SIDE - FACE;
-    out += rect(x + 1, y, W - 2, 1, top.face);
+    out += rect(x + 1, y, W - 2, 1, EDGE);
     out += rect(x, y + 1, W, 2, top.face);
     out += rect(x + 3, y + 1, 4, 1, top.stripe);
     out += rect(x + 1, y + 2, 1, 1, top.stripe) + rect(x + 8, y + 2, 1, 1, top.stripe);
@@ -86,9 +108,10 @@ function columnRects(col: Denomination[], x: number, bottom: number): string {
 export function chipsSVG(cols: Denomination[][], scale: number): string {
   if (!cols.length) return "";
   const tallest = Math.max(...cols.map((c) => c.length));
+  // One pixel of outline on each side of every stack.
   const h = tallest * SIDE + FACE;
-  const w = cols.length * (W + 1) - 1;
-  const body = cols.map((c, i) => columnRects(c, i * (W + 1), h)).join("");
+  const w = cols.length * (W + 2);
+  const body = cols.map((c, i) => columnRects(c, i * (W + 2) + 1, h)).join("");
   return (
     `<svg class="chips-svg" width="${w * scale}" height="${h * scale}" viewBox="0 0 ${w} ${h}" ` +
     `shape-rendering="crispEdges" aria-hidden="true">${body}</svg>`
