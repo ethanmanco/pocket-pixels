@@ -256,20 +256,20 @@ const PLANE_NEAR = [
 
 // Cars on the Strip, side on, facing left (turned around to drive right).
 // B body, L its lit top edge, D the shadowed sill, G glass, K tires, W hubs,
-// H headlight, T taillight, Y a badge, E exhausts. Everyday SUVs and sports
+// H headlight, T taillight, Y a badge, E exhausts. Stretch limos and sports
 // cars, and now and then a supercar: a long, sharp wedge, a
 // long-hood coupe with a badge and a spoiler, and a bubble canopy with a
 // cluster of exhausts.
 const CARS = {
-  suv: [
-    "....LLLLLLLLLLLLLL....",
-    "...LGGGBGGGGGBGGGGL...",
-    "..LGGGGBGGGGGBGGGGBL..",
-    "HLBBBBBBBBBBBBBBBBBBLT",
-    "BBBBBBBBBBBBBBBBBBBBBB",
-    "BBBKKKKBBBBBBBBKKKKBBB",
-    "DDDKWWKDDDDDDDDKWWKDDD",
-    "....KK..........KK....",
+  // A stretch limo, long and low, with a row of tinted windows.
+  limo: [
+    ".......LLLLLLLLLLLLLLLLLLLLLLLL.....",
+    ".....LGGGGGBGGGGBGGGGBGGGGBGGGGLL...",
+    "...LLGGGGGGBGGGGBGGGGBGGGGBGGGGBBL..",
+    "HLLBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBLT",
+    "BBBBKKKKBBBBBBBBBBBBBBBBBBBBBKKKKBBB",
+    "DDDDKWWKDDDDDDDDDDDDDDDDDDDDDKWWKDDD",
+    ".....KK.......................KK....",
   ],
   sport: [
     "..........LLLLLL........",
@@ -354,7 +354,7 @@ function vegas(s: MotionScene): Live {
   const carDue = [every(0.9, 2.6, 0.2), every(0.9, 2.6, 0.6)];
   let flare = 0;
   const PAINT: Record<CarKind, string[]> = {
-    suv: ["#1a1a22", "#e8e8ee", "#9aa2b0", "#1d2e52", "#5a1a24", "#2e3a2a"],
+    limo: ["#141418", "#141418", "#f0f0f4", "#f0f0f4", "#c8ccd6", "#ff8fc8"],
     sport: ["#d8202a", "#2f74f0", "#f4f4f8", "#ff7a1c", "#14141a", "#ffd23a"],
     lambo: ["#a6ff3a", "#ffd23a", "#ff7a1c"],
     ferrari: ["#e0202a"],
@@ -362,21 +362,25 @@ function vegas(s: MotionScene): Live {
   };
   const LIGHT_ON = hex("#fff3c0");
   const TAIL = hex("#ff3040");
+  const carLen = (c: Car) => CARS[c.kind][0].length;
   const drive = (lane: 0 | 1, special = false) => {
+    // Wait while the lane's entrance is still taken (limos are long and slow).
+    if (cars.some((c) => c.lane === lane && (lane === 0 ? c.x < 6 : c.x + carLen(c) > w - 6))) return;
     const roll = Math.random();
     const kind: CarKind = special
       ? pick(["lambo", "ferrari", "pagani"] as const)
-      : roll < 0.035 ? "lambo" : roll < 0.07 ? "ferrari" : roll < 0.09 ? "pagani" : roll < 0.45 ? "sport" : "suv";
+      : roll < 0.035 ? "lambo" : roll < 0.07 ? "ferrari" : roll < 0.09 ? "pagani" : roll < 0.45 ? "sport" : "limo";
     const body = hex(pick(PAINT[kind]));
     const len = CARS[kind][0].length;
     // Supercars are quicker.
-    const speed = (kind === "suv" ? rand(26, 36) : kind === "sport" ? rand(34, 46) : rand(46, 60)) * (lane ? 1 : 0.85);
+    const speed = (kind === "limo" ? rand(22, 30) : kind === "sport" ? rand(34, 46) : rand(46, 60)) * (lane ? 1 : 0.85);
     const vx = lane === 0 ? speed : -speed;
     cars.push({
       kind, lane, vx, x: vx > 0 ? -len - 2 : w + 2,
       colors: {
         B: lane ? body : shade(body, 0.8), D: shade(body, lane ? 0.55 : 0.45), L: brighten(body, lane ? 1.18 : 1.05),
-        G: hex(lane ? "#5a8ac0" : "#46709c"),
+        // Limos have dark tinted glass.
+        G: hex(kind === "limo" ? (lane ? "#2c3648" : "#232b3a") : lane ? "#5a8ac0" : "#46709c"),
         K: hex("#0a0a0e"), W: hex(lane ? "#c0c4cc" : "#8a8e98"), H: LIGHT_ON, T: TAIL, Y: hex("#ffd23a"), E: hex("#ff9f1c"),
       },
     });
@@ -433,6 +437,14 @@ function vegas(s: MotionScene): Live {
         if (cars.filter((c) => c.lane === lane).length < Math.max(2, Math.round(w / 45)) && carDue[lane]!(dt)) drive(lane);
       }
       cars.sort((a, b) => a.lane - b.lane);
+      // No driving through each other: a car that catches up keeps the speed of the one ahead.
+      for (const c of cars) {
+        for (const o of cars) {
+          if (o === c || o.lane !== c.lane || Math.abs(c.vx) <= Math.abs(o.vx)) continue;
+          const gap = c.vx > 0 ? o.x - (c.x + carLen(c)) : c.x - (o.x + carLen(o));
+          if (gap >= 0 && gap < 4) c.vx = o.vx;
+        }
+      }
       for (let i = cars.length - 1; i >= 0; i--) {
         const c = cars[i]!;
         c.x += c.vx * dt;
