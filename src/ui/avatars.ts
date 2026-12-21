@@ -120,6 +120,48 @@ export const AVATARS: Record<string, AvatarArt> = {
       "..............",
     ],
   },
+  // Moss: a frog who'll call with anything.
+  moss: {
+    bg: "#24503a",
+    palette: { K, g: "#6cc04a", d: "#3f8a2e", w: "#ffffff", p: "#ff8fa3" },
+    rows: [
+      "..............",
+      "..KKK....KKK..",
+      ".KwwwK..KwwwK.",
+      ".KwKwKKKKwKwK.",
+      ".KwwwggggwwwK.",
+      "KggKKggggKKggK",
+      "KggggggggggggK",
+      "KgpggggggggpgK",
+      "KggKggggggKggK",
+      "KgggKKKKKKgggK",
+      ".KggggggggggK.",
+      "..KddddddddK..",
+      "...KKKKKKKK...",
+      "..............",
+    ],
+  },
+  // Nova: a little robot that bets big.
+  nova: {
+    bg: "#2a1f4a",
+    palette: { K, m: "#b8c4d6", d: "#7a869a", v: "#36e2ff", r: "#ff4f6d" },
+    rows: [
+      "......rr......",
+      "......KK......",
+      "...KKKKKKKK...",
+      "..KmmmmmmmmK..",
+      ".KmmmmmmmmmmK.",
+      ".KmKKKKKKKKmK.",
+      ".KmKvvKKvvKmK.",
+      ".KmKvvKKvvKmK.",
+      ".KmKKKKKKKKmK.",
+      ".KmmmmmmmmmmK.",
+      ".KmmdKdKdKmmK.",
+      "..KmmmmmmmmK..",
+      "...KKKKKKKK...",
+      "..............",
+    ],
+  },
 };
 
 export interface AvatarChoice {

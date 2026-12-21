@@ -77,7 +77,7 @@ export function load(storage: Pick<Storage, "getItem"> | null = safeStorage()): 
       theme: isTheme(v.theme) ? v.theme : DEFAULT_THEME,
       tilt: v.tilt !== false,
       motion: v.motion !== false,
-      players: [2, 3, 4, 5].includes(v.players as number) ? (v.players as number) : d.players,
+      players: [2, 3, 4, 5, 6, 7].includes(v.players as number) ? (v.players as number) : d.players,
       stats: {
         handsPlayed: count(s.handsPlayed, 0),
         handsWon: count(s.handsWon, 0),

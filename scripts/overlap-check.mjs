@@ -1,4 +1,4 @@
-// Table overlap check: draws the table at many screen sizes, with 2 to 5
+// Table overlap check: draws the table at many screen sizes, with 2 to 7
 // players, every seat's turn, every dealer position, big bets, long names and
 // showdowns, and measures that nothing covers anything else.
 //   node scripts/overlap-check.mjs [screenshot folder]
@@ -41,7 +41,7 @@ const check = async ([w, h, inset]) => {
     const root = document.createElement("div");
     root.id = "app";
     old.replaceWith(root);
-    const roster = [1, 2, 3, 4].map(() => ({ name: "Bot", personality: "steady", avatar: "rook" }));
+    const roster = [1, 2, 3, 4, 5, 6].map(() => ({ name: "Bot", personality: "steady", avatar: "rook" }));
     window.app = new TableApp(root, { kind: "local", roster });
     await document.fonts.ready;
   }, inset ?? 0);
@@ -59,8 +59,8 @@ const check = async ([w, h, inset]) => {
     const card = (rank, suit) => ({ rank, suit });
     const board = [card(10, "h"), card(12, "s"), card(4, "d"), card(14, "c"), card(8, "h")];
     const NAMES = {
-      plain: ["You", "Pebble", "Juniper", "Blaze", "Rook"],
-      long: ["Maximilian12", "Bartholomew1", "WWWWWWWWWWWW", "Alexandria99", "Christopher4"],
+      plain: ["You", "Pebble", "Juniper", "Blaze", "Rook", "Moss", "Nova"],
+      long: ["Maximilian12", "Bartholomew1", "WWWWWWWWWWWW", "Alexandria99", "Christopher4", "Wolfgang1234", "Persephone12"],
     };
     const make = ({ n, turn, dealer, scene }) => {
       const long = scene === "long";
@@ -70,7 +70,7 @@ const check = async ([w, h, inset]) => {
         id: i, name: NAMES[long ? "long" : "plain"][i], personality: "steady", stack: long ? 23456 : 1030,
         streetBet: show ? 0 : amount, committed: amount + (scene === "pre" ? 0 : 140),
         status: scene === "folds" && i % 2 === 1 ? "folded" : "active",
-        lastAction: { kind: ["raise", "call", "sb", "bb", "check"][i] },
+        lastAction: { kind: ["raise", "call", "sb", "bb", "check", "call", "raise"][i] },
         cardCount: 2, hole: i === 0 || show ? [card(14, "s"), card(10, "c")] : [],
       }));
       const won = seats.map((_, i) => (i === 1 ? 5000 : 0));
@@ -86,7 +86,7 @@ const check = async ([w, h, inset]) => {
           ? { canCheck: false, toCall: 40, canRaise: true, isBet: false, minRaiseTo: amount + 40, maxRaiseTo: amount + seats[0].stack }
           : null,
       };
-      app.avatars = ["you", "pebble", "juniper", "blaze", "rook"];
+      app.avatars = ["you", "pebble", "juniper", "blaze", "rook", "moss", "nova"];
       app.bets = seats.map((s) => s.streetBet);
       app.drawnBets = [...app.bets];
       app.shownBoard = 5;
@@ -165,7 +165,7 @@ const check = async ([w, h, inset]) => {
       }
     };
     let drawn = 0;
-    for (const n of [2, 3, 4, 5]) {
+    for (const n of [2, 3, 4, 5, 6, 7]) {
       for (const scene of ["pre", "bets", "long", "folds", "showdown"]) {
         for (let dealer = 0; dealer < n; dealer++) {
           for (let turn = 0; turn < (scene === "showdown" ? 1 : n); turn++) {
@@ -203,6 +203,10 @@ const check = async ([w, h, inset]) => {
       ["showdown", { n: 5, turn: 0, dealer: 1, scene: "showdown" }],
       ["two", { n: 2, turn: 1, dealer: 1, scene: "bets" }],
       ["long", { n: 5, turn: 2, dealer: 2, scene: "long" }],
+      ["seven", { n: 7, turn: 1, dealer: 3, scene: "bets" }],
+      ["six", { n: 6, turn: 0, dealer: 5, scene: "bets" }],
+      ["seven-long", { n: 7, turn: 6, dealer: 6, scene: "long" }],
+      ["seven-showdown", { n: 7, turn: 0, dealer: 1, scene: "showdown" }],
     ];
     for (const [name, scene] of views) {
       await page.evaluate((s, open) => {
@@ -216,8 +220,8 @@ const check = async ([w, h, inset]) => {
   await page.close();
   console.log(out.join("\n"));
 };
-// Four screens at a time. ONLY=393x852 checks one size.
-const queue = sizes.filter(([w, h]) => !process.env.ONLY || process.env.ONLY === `${w}x${h}`);
+// Four screens at a time. ONLY=393x852 checks one size (or a list: ONLY=393x852,1440x900).
+const queue = sizes.filter(([w, h]) => !process.env.ONLY || process.env.ONLY.split(",").includes(`${w}x${h}`));
 await Promise.all([1, 2, 3, 4].map(async () => {
   for (let size = queue.shift(); size; size = queue.shift()) await check(size);
 }));

@@ -15,12 +15,14 @@ const mode: Mode = isValidCode(code)
   ? { kind: "online", code }
   : {
       kind: "local",
-      // Up to five players: you and four computer opponents, clockwise from your left.
+      // Up to seven players: you and six computer opponents, clockwise from your left.
       roster: [
         { name: "Pebble", personality: "cautious", avatar: "pebble" },
         { name: "Juniper", personality: "loose", avatar: "juniper" },
         { name: "Blaze", personality: "aggressive", avatar: "blaze" },
         { name: "Rook", personality: "steady", avatar: "rook" },
+        { name: "Moss", personality: "loose", avatar: "moss" },
+        { name: "Nova", personality: "aggressive", avatar: "nova" },
       ],
     };
 

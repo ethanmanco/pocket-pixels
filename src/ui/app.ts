@@ -86,6 +86,12 @@ export class TableApp {
   private sizing = false;
   /** Screen pixels per chip-art pixel, set with the table's scale. */
   private chipScale = 3;
+  /** Seats drawn (you included): spare online seats nobody sits in are left out. */
+  private shownSeats = 0;
+  /** Seats at the sides of a tall table leave the pot and your bet a narrower column. */
+  private get narrowMiddle(): boolean {
+    return this.el.felt.classList.contains("has-sides") && !this.el.felt.classList.contains("is-wide");
+  }
   private fx: Effects;
   /** The menu row left open (one at a time), kept while the page is open. Null until the menu first opens. */
   private menuGroup: string | null = null;
@@ -103,7 +109,7 @@ export class TableApp {
   private lastHand: HandStory | null = null;
 
   private el: {
-    felt: HTMLElement; upper: HTMLElement; board: HTMLElement; pot: HTMLElement; myBet: HTMLElement;
+    felt: HTMLElement; upper: HTMLElement; left: HTMLElement; right: HTMLElement; board: HTMLElement; pot: HTMLElement; myBet: HTMLElement;
     me: HTMLElement; log: HTMLElement; live: HTMLElement; controls: HTMLElement; handNo: HTMLElement;
     mute: HTMLButtonElement; menuBtn: HTMLButtonElement; menu: HTMLDialogElement;
   };
@@ -129,10 +135,12 @@ export class TableApp {
         <div class="spider" aria-hidden="true">${pixelSVG(SPIDER, { X: "#6a5a7e", E: "#ff3b3b" }, 3)}</div>
         <div class="felt-life" aria-hidden="true">${`<i>${pixelSVG(GHOST, GHOST_PALETTE, 4)}</i>`.repeat(3)}</div>
         <div class="upper"></div>
+        <div class="side side--left"></div>
         <div class="middle">
           <div class="board" role="group" aria-label="Board"></div>
           <div class="pot"></div>
         </div>
+        <div class="side side--right"></div>
         <div class="my-bet" aria-hidden="true"></div>
         <div class="me"></div>
       </main>
@@ -143,7 +151,7 @@ export class TableApp {
       <dialog class="menu" aria-labelledby="menu-title"></dialog>`;
     const q = <T extends HTMLElement = HTMLElement>(s: string) => root.querySelector<T>(s)!;
     this.el = {
-      felt: q(".felt"), upper: q(".upper"), board: q(".board"), pot: q(".pot"), myBet: q(".my-bet"), me: q(".me"),
+      felt: q(".felt"), upper: q(".upper"), left: q(".side--left"), right: q(".side--right"), board: q(".board"), pot: q(".pot"), myBet: q(".my-bet"), me: q(".me"),
       log: q(".log"), live: q('[role="status"]'), controls: q(".controls"), handNo: q(".hand-no"),
       mute: q('[data-ui="mute"]'), menuBtn: q('[data-ui="menu"]'), menu: q("dialog"),
     };
@@ -215,7 +223,7 @@ export class TableApp {
     const width = felt.clientWidth - pad("left") - pad("right");
     const height = felt.clientHeight - pad("top") - pad("bottom");
     if (width < 10 || height < 10) return false;
-    const { unit, wide, compact } = fitTable(width, height);
+    const { unit, wide, compact } = fitTable(width, height, felt.classList.contains("has-sides"));
     const key = `${unit.toFixed(3)}px`;
     if (felt.style.getPropertyValue("--u") === key && felt.classList.contains("is-wide") === wide
       && felt.classList.contains("is-compact") === compact) return false;
@@ -818,7 +826,7 @@ export class TableApp {
       local ? this.group("size", "Players", String(local.seats), `
         <section class="menu-section" data-live="size">
           <div class="seg" role="radiogroup" aria-labelledby="g-size">
-            ${[2, 3, 4, 5].map((n) => `<button class="btn btn--small" role="radio" aria-checked="${n === local.seats}" data-m="size" data-n="${n}">${n}</button>`).join("")}
+            ${[2, 3, 4, 5, 6, 7].map((n) => `<button class="btn btn--small" role="radio" aria-checked="${n === local.seats}" data-m="size" data-n="${n}">${n}</button>`).join("")}
           </div>
           <p class="menu-note">${local.busy ? "Changes when this hand ends." : "You plus computer opponents."}</p>
         </section>`) : "",
@@ -1156,13 +1164,27 @@ export class TableApp {
     const mark = (c: Card) => (showdown ? (winCards.some((w) => sameCard(w, c)) ? "is-win" : "is-dim") : "");
 
     // Seats and bets: one column per opponent, clockwise from your left, with
-    // the bet in its own space under the seat.
+    // the bet in its own space under the seat. Online, the two seats beyond the
+    // first five are left out while nobody sits in them. With six or seven
+    // players the nearest opponents on each side sit at the table's sides.
+    const shown = v.seats.filter((p) => p.id !== HUMAN && !this.room?.seats[p.id]?.spare);
+    this.shownSeats = shown.length + 1;
+    const sides = shown.length >= 5;
+    if (this.el.felt.classList.contains("has-sides") !== sides) {
+      this.el.felt.classList.toggle("has-sides", sides);
+      this.fit();
+    }
+    const left = sides ? shown[0]!.id : -1;
+    const right = sides ? shown[shown.length - 1]!.id : -1;
+    const top = shown.filter((p) => p.id !== left && p.id !== right).map((p) => p.id);
     const spots: HTMLElement[] = [];
     const newBets: [HTMLElement, number][] = [];
     this.el.me.replaceChildren();
     this.el.myBet.replaceChildren();
-    const others = v.seats.length - 1;
+    this.el.left.replaceChildren();
+    this.el.right.replaceChildren();
     for (const p of v.seats) {
+      if (p.id !== HUMAN && !shown.includes(p)) continue;
       const seatEl = this.seatEl(p, winners.has(p.id), mark);
       const betEl = this.betEl(p.id);
       if (p.id === HUMAN) {
@@ -1170,14 +1192,16 @@ export class TableApp {
         if (betEl) this.el.myBet.replaceChildren(betEl);
       } else {
         const spot = document.createElement("div");
-        // The outer seats sit a little lower, following the table's curve.
-        const outer = others >= 3 && (p.id === 1 || p.id === others);
+        // The outer seats along the top sit a little lower, following the table's curve.
+        const outer = top.length >= 3 && (p.id === top[0] || p.id === top[top.length - 1]);
         spot.className = outer ? "spot spot--outer" : "spot";
         const betSlot = document.createElement("div");
         betSlot.className = "bet-slot";
         if (betEl) betSlot.append(betEl);
         spot.append(seatEl, betSlot);
-        spots.push(spot);
+        if (p.id === left) this.el.left.replaceChildren(spot);
+        else if (p.id === right) this.el.right.replaceChildren(spot);
+        else spots.push(spot);
       }
       if (betEl && (this.bets[p.id] ?? 0) > (this.drawnBets[p.id] ?? 0)) newBets.push([betEl, p.id]);
     }
@@ -1207,7 +1231,7 @@ export class TableApp {
     const finished = h?.street === "complete" && this.pendingWin === null;
     const pot = h && !finished ? committed - pending : 0;
     this.el.pot.innerHTML = pot > 0
-      ? `<span class="pot-amount">Pot ${fmt(pot)}</span>${chipsSVG(pileColumns(pot, 6, 5), this.chipScale)}`
+      ? `<span class="pot-amount">Pot ${fmt(pot)}</span>${chipsSVG(pileColumns(pot, 6, 5), this.chipScale, this.narrowMiddle ? 44 : Infinity)}`
       : "";
     this.el.pot.setAttribute("aria-label", pot > 0 ? `Pot ${fmt(pot)}` : "");
 
@@ -1222,9 +1246,10 @@ export class TableApp {
     el.dataset.seat = String(seat);
     // Every chip of the bet is drawn; in narrow seats the stacks overlap to fit.
     // (An opponent's five-digit bet, rare, has a wide label, so fewer stacks.)
-    const crowded = seat !== HUMAN && this.view.seats.length >= 5;
+    const crowded = seat !== HUMAN && this.shownSeats >= 5;
     const huge = seat !== HUMAN && amount >= 10_000;
-    const room = seat === HUMAN ? 48 : huge ? (crowded ? 12 : 24) : crowded ? 16 : 28;
+    // Your bet shares its row with the side seats at a six or seven player table on a phone.
+    const room = seat === HUMAN ? (this.narrowMiddle ? 30 : 48) : huge ? (crowded ? 12 : 24) : crowded ? 16 : 28;
     const stacks = huge ? (crowded ? 1 : 2) : crowded ? 3 : 4;
     el.innerHTML = `${chipsSVG(betColumns(amount, stacks), this.chipScale, room)}<span class="bet-amount">${fmt(amount)}</span>`;
     return el;

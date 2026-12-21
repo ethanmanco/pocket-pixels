@@ -47,7 +47,7 @@ describe("protocol", () => {
 });
 
 describe("room", () => {
-  it("seats people, makes the first one host, and refuses a sixth", () => {
+  it("seats people, makes the first one host, and refuses an eighth", () => {
     const { room } = setup();
     const a = room.join(undefined, "Ann");
     const b = room.join(undefined, "Bo");
@@ -57,7 +57,23 @@ describe("room", () => {
     room.join(undefined, "C");
     room.join(undefined, "D");
     room.join(undefined, "E");
-    expect(room.join(undefined, "F")).toEqual({ error: "This table is full." });
+    // Five seats show while open; the sixth and seventh appear once taken.
+    expect(room.roomView().seats.map((s) => !!s.spare)).toEqual([false, false, false, false, false, true, true]);
+    expect(room.join(undefined, "F")).toEqual({ seat: 5, token: "tok6" });
+    expect(room.roomView().seats[5]!.spare).toBeFalsy();
+    room.join(undefined, "G");
+    expect(room.join(undefined, "H")).toEqual({ error: "This table is full." });
+  });
+
+  it("adds the extra seats to a table saved when it seated five", () => {
+    const { room } = setup();
+    room.join(undefined, "Ann");
+    const saved = structuredClone(room.s);
+    saved.seats = saved.seats.slice(0, 5);
+    saved.game.seats = saved.game.seats.slice(0, 5);
+    const again = new Room(saved, () => 0, () => "t");
+    expect(again.s.seats).toHaveLength(7);
+    expect(again.s.game.seats.map((p) => p.id)).toEqual([0, 1, 2, 3, 4, 5, 6]);
   });
 
   it("gives a seat back to the same token after a reconnect", () => {

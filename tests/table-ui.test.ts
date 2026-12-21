@@ -58,6 +58,14 @@ describe("table size", () => {
     expect(fitTable(5000, 5000).unit).toBeLessThanOrEqual(2.3);
   });
 
+  it("makes a tall table taller for seats at the sides, and never squeezes the pot beside its chips there", () => {
+    expect(fitTable(345, 560, true).unit).toBeLessThan(fitTable(345, 560).unit);
+    expect(fitTable(345, 420, true).compact).toBe(false);
+    expect(fitTable(345, 420).compact).toBe(true);
+    // A wide table has room at the sides already.
+    expect(fitTable(1000, 600, true).unit).toBe(fitTable(1000, 600).unit);
+  });
+
   it("puts cards beside the picture only where there is room", () => {
     expect(fitTable(345, 490).wide).toBe(false);
     expect(fitTable(1000, 600).wide).toBe(true);

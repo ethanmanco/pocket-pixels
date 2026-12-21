@@ -5,11 +5,11 @@
 import type { BotPersonality } from "../engine/bot";
 import { type Level, type Notes, decideAtLevel, updateNotes } from "../engine/brain";
 import {
-  type Action, type GameEvent, type GameState, applyAction, BOT_SHOW_ODDS, canShow, createGame, legalActions, showCards, startHand, viewFor,
+  type Action, type GameEvent, type GameState, applyAction, BOT_SHOW_ODDS, canShow, createGame, isBetweenHands, legalActions, showCards, startHand, viewFor,
 } from "../engine/game";
 import { Rng } from "../engine/rng";
 import { tableViewFor } from "../engine/view";
-import { MAX_SEATS, type RoomView, START_CHIPS, type ServerMsg } from "./protocol";
+import { BASE_SEATS, MAX_SEATS, type RoomView, START_CHIPS, type ServerMsg } from "./protocol";
 
 /** How long a person has to act, and how long for someone who is away. */
 export const TURN_MS = 30_000;
@@ -22,6 +22,8 @@ const BOT_ROSTER: { name: string; personality: BotPersonality; avatar: string }[
   { name: "Juniper", personality: "loose", avatar: "juniper" },
   { name: "Blaze", personality: "aggressive", avatar: "blaze" },
   { name: "Rook", personality: "steady", avatar: "rook" },
+  { name: "Moss", personality: "loose", avatar: "moss" },
+  { name: "Nova", personality: "aggressive", avatar: "nova" },
 ];
 
 export interface RoomSeat {
@@ -111,6 +113,17 @@ export class Room {
     s.paused ??= false;
     s.level ??= "regular";
     s.notes ??= {};
+    // Tables saved when they seated five: add the empty seats, between hands.
+    if (s.seats.length < MAX_SEATS && isBetweenHands(s.game)) {
+      while (s.seats.length < MAX_SEATS) {
+        const id = s.seats.length;
+        s.seats.push(null);
+        s.game.seats.push({
+          id, name: "", personality: "human", stack: 0, hole: [], streetBet: 0,
+          committed: 0, status: "active", acted: false, lastAction: null,
+        });
+      }
+    }
   }
 
   // ------------------------------------------------------------------ helpers
@@ -482,13 +495,13 @@ export class Room {
       level: this.s.level,
       turnMs: TURN_MS,
       turnMsLeft: p?.kind === "timeout" ? Math.max(0, p.at - this.now()) : null,
-      seats: this.s.seats.map((x) =>
+      seats: this.s.seats.map((x, i) =>
         x
           ? {
               kind: x.kind, name: x.name, avatar: x.avatar, connected: x.connected, away: x.away,
               host: !!x.token && x.token === this.s.hostToken, leaving: x.leaving,
             }
-          : { kind: "open", name: "", avatar: "", connected: false, away: false, host: false, leaving: false },
+          : { kind: "open", name: "", avatar: "", connected: false, away: false, host: false, leaving: false, spare: i >= BASE_SEATS },
       ),
     };
   }

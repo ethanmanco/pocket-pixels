@@ -194,6 +194,32 @@ svg { display: block; }
 
 .me { display: flex; justify-content: center; min-width: 0; }
 
+/* Six or seven players: the nearest opponent on each side moves to the
+   table's side. On a tall table the side seats flank the pot and your bet; on
+   a wide one, the board and the pot. (layout.ts has the sizes.) */
+.side { display: none; }
+.felt.has-sides {
+  --side-w: calc(80 * var(--u));
+  grid-template-columns: var(--side-w) minmax(0, 1fr) var(--side-w);
+  grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+  grid-template-areas: "upper upper upper" "board board board" "left pot right" "left mybet right" "me me me";
+}
+.felt.has-sides.is-wide {
+  --side-w: calc(132 * var(--u));
+  grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+  grid-template-areas: "upper upper upper" "left board right" "left pot right" "mybet mybet mybet" "me me me";
+}
+.has-sides .middle { display: contents; }
+.has-sides .upper { grid-area: upper; }
+.has-sides .board { grid-area: board; align-self: center; justify-self: center; margin-bottom: calc(7 * var(--u)); }
+.has-sides .pot { grid-area: pot; }
+.has-sides .my-bet { grid-area: mybet; }
+.has-sides .me { grid-area: me; }
+.has-sides .side { display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 0; }
+.has-sides .side--left { grid-area: left; }
+.has-sides .side--right { grid-area: right; }
+.has-sides .side .spot { width: 100%; }
+
 /* ------------------------------------------------------------------ seats */
 .seat {
   position: relative;

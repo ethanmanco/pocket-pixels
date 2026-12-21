@@ -51,6 +51,8 @@ const TABLE_PICKS: Record<number, string[]> = {
   3: ["Pebble", "Blaze"],
   4: ["Pebble", "Juniper", "Blaze"],
   5: ["Pebble", "Juniper", "Blaze", "Rook"],
+  6: ["Pebble", "Juniper", "Blaze", "Rook", "Moss"],
+  7: ["Pebble", "Juniper", "Blaze", "Rook", "Moss", "Nova"],
 };
 
 // ---------------------------------------------------------------------------

@@ -4,7 +4,10 @@ import { type Level, isLevel } from "../engine/brain";
 import type { Action, GameEvent } from "../engine/game";
 import type { TableView } from "../engine/view";
 
-export const MAX_SEATS = 5;
+/** A table seats up to seven. */
+export const MAX_SEATS = 7;
+/** Seats shown while open: the two beyond these appear once someone sits there. */
+export const BASE_SEATS = 5;
 export const START_CHIPS = 1000;
 export const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const CODE_LENGTH = 5;
@@ -37,6 +40,8 @@ export interface RoomSeatView {
   host: boolean;
   /** Leaves (or was removed) and goes when the current hand ends. */
   leaving?: boolean;
+  /** An open seat beyond the first five: not drawn until someone takes it. */
+  spare?: boolean;
 }
 
 export interface RoomView {
