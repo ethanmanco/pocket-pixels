@@ -28,7 +28,7 @@ import { LocalSource, OnlineSource, type Opponent, type TableSource, type Update
 import { type Saved, START_STACK, type Theme, defaults, emptyStats, load, save } from "./storage";
 import { initMotion, setMotion } from "./scenery";
 import { askForTilt, backdropBeat, GHOST, GHOST_PALETTE, paintSpace, setBackdropTheme, setTilt, tiltNeedsAsking } from "./space";
-import { paintTable, setTableTheme, tableSwatch } from "./table";
+import { paintTable, setTableTheme, SPIDER, tableSwatch } from "./table";
 import { THEMES, THEME_COLORS, THEME_NAMES, isTheme } from "./themes";
 import { devSeed, isFast, reducedMotion, sleep } from "./timing";
 
@@ -120,6 +120,7 @@ export class TableApp {
         <button class="icon-btn" data-ui="menu" aria-label="Menu and stats" aria-haspopup="dialog">${icon(ICONS.menu)}</button>
       </header>
       <main class="felt" aria-label="Poker table">
+        <div class="spider" aria-hidden="true">${pixelSVG(SPIDER, { X: "#6a5a7e", E: "#ff3b3b" }, 3)}</div>
         <div class="felt-life" aria-hidden="true">${`<i>${pixelSVG(GHOST, GHOST_PALETTE, 4)}</i>`.repeat(3)}</div>
         <div class="upper"></div>
         <div class="middle">

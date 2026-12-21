@@ -855,6 +855,25 @@ html[data-theme="haunted"] .felt-life { display: block; }
 @media (prefers-reduced-motion: reduce) {
   .felt-life i { animation: none; opacity: 0.18; }
 }
+/* Haunted: a spider climbing up and down its thread from the top right cobweb, down the rail
+   (spiderSpot in table.ts places it). Under the players, over the felt. */
+.spider {
+  position: absolute; z-index: -1; pointer-events: none; display: none;
+  left: var(--spider-x); top: var(--spider-top); width: 15px; height: var(--spider-drop);
+  animation: spider 9s steps(24, end) infinite;
+}
+html[data-theme="haunted"] .spider { display: block; }
+.spider::before { content: ""; position: absolute; left: 6px; top: 0; width: 3px; height: 100%; background: #ece8f8; opacity: 0.9; }
+.spider svg { position: absolute; left: 0; top: 100%; width: 15px; height: 15px; }
+@keyframes spider {
+  0%, 12% { height: calc(var(--spider-drop) * 0.25); }
+  45%, 60% { height: var(--spider-drop); }
+  70% { height: calc(var(--spider-drop) * 0.8); }
+  76% { height: calc(var(--spider-drop) * 0.9); }
+  100% { height: calc(var(--spider-drop) * 0.25); }
+}
+html.is-still .spider { animation: none; }
+@media (prefers-reduced-motion: reduce) { .spider { animation: none; } }
 /* Theme picker in the menu. */
 .theme-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .theme-pick {

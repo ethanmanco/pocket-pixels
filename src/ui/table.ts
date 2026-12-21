@@ -100,10 +100,33 @@ function rowInset(y: number, h: number, r: number): number {
   return Math.round(r - Math.sqrt(Math.max(0, r * r - dy * dy)));
 }
 
+const tableRadius = (w: number, h: number) => Math.max(6, Math.round(Math.min(w, h) * 0.12));
+/** How far each corner's cobweb reaches, in art pixels. */
+const webLength = (w: number, h: number, radius: number) => Math.max(10, Math.round(Math.min(radius * 2.1, Math.min(w, h) * 0.3)));
+
+/** A little spider on its thread, drawn in pixels (see .spider in style.css). */
+export const SPIDER = ["X.X.X", ".XXX.", "XEXEX", ".XXX.", "X.X.X"];
+
+/**
+ * Where the spider's thread hangs from the top right web (down the rail), in screen pixels
+ * from the table's corner: its left edge, where the thread starts, and how far
+ * down it can climb. Null for themes without webs.
+ */
+export function spiderSpot(width: number, height: number, look: Look = LOOKS[theme]): { x: number; top: number; drop: number } | null {
+  if (!look.webs) return null;
+  const w = Math.floor(width / PX);
+  const h = Math.floor(height / PX);
+  const len = webLength(w, h, tableRadius(w, h));
+  // Down the right-hand rail, where players never cover it: the 5-pixel
+  // spider sits right on the rail (the felt starts 5 pixels in).
+  const top = Math.round(len * 0.15);
+  return { x: (w - 5) * PX, top: top * PX, drop: Math.round(len * 1.2) * PX };
+}
+
 export function tableSVG(width: number, height: number, look: Look = LOOKS[theme]): string {
   const w = Math.floor(width / PX);
   const h = Math.floor(height / PX);
-  const radius = Math.max(6, Math.round(Math.min(w, h) * 0.12));
+  const radius = tableRadius(w, h);
   const layers: Layer[] = INSETS.map((inset, i) => ({ inset, color: look.colors[i]! }));
   /** A layer's rounded rectangle, as rows of rects. */
   const shape = (inset: number, fill: string, extra = ""): string => {
@@ -179,7 +202,7 @@ export function tableSVG(width: number, height: number, look: Look = LOOKS[theme
     // players can't cover it: threads fanning out from the corner, joined by
     // rings that sag a little, like a real web. One has a small spider.
     const color = look.webs;
-    const len = Math.max(10, Math.round(Math.min(radius * 2.1, Math.min(w, h) * 0.3)));
+    const len = webLength(w, h, radius);
     const pts: [number, number][] = [];
     const threads = 6;
     const ends: [number, number][] = [];
@@ -210,15 +233,7 @@ export function tableSVG(width: number, height: number, look: Look = LOOKS[theme
       }
     }
     body += `<g fill="${color}" fill-opacity="0.8">${web}</g>`;
-    // The spider, hanging on its thread below the top right web.
-    const sx = w - 1 - Math.round(len * 0.55);
-    const drop = Math.round(len * 0.75);
-    for (let y = Math.round(len * 0.2); y < drop; y++) body += `<rect x="${sx}" y="${y}" width="1" height="1" fill="${color}" fill-opacity="0.7"/>`;
-    const SPIDER = ["X.X.X", ".XXX.", "XEXEX", ".XXX.", "X.X.X"];
-    const INK: Record<string, string> = { X: "#6a5a7e", E: "#ff3b3b" };
-    SPIDER.forEach((row, y) => [...row].forEach((ch, x) => {
-      if (INK[ch]) body += `<rect x="${sx - 2 + x}" y="${drop + y}" width="1" height="1" fill="${INK[ch]}"/>`;
-    }));
+    // (The spider climbing its thread from the top right web is .spider, see spiderSpot.)
   }
 
   if (look.notches) {
@@ -266,6 +281,12 @@ export function paintTable(el: HTMLElement): void {
     if (key === last || width < 10 || height < 10) return;
     last = key;
     const svg = tableSVG(width, height);
+    const spot = spiderSpot(width, height);
+    if (spot) {
+      el.style.setProperty("--spider-x", `${spot.x}px`);
+      el.style.setProperty("--spider-top", `${spot.top}px`);
+      el.style.setProperty("--spider-drop", `${spot.drop}px`);
+    }
     el.style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
   };
   paint();
