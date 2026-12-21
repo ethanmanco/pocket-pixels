@@ -44,6 +44,8 @@ export interface Notes {
   torches?: [number, number][];
   /** Graves a ghost can rise from. */
   graves?: [number, number][];
+  /** The top of the sea floor at each column (seaweed and bubbles start there). */
+  seaFloor?: number[];
   /** The volcano's crater, if there is one. */
   crater?: [number, number];
 }

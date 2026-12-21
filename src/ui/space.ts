@@ -3,7 +3,7 @@
 //   space    starfield, dithered nebula, a ringed planet and a small moon
 //   neon     a synthwave sunset over a glowing grid
 //   vegas    a night skyline with lit windows and searchlights
-//   ocean    deep water with light rays and a coral reef on the sand
+//   ocean    deep water with light rays and a coral reef along the bottom edge
 //   haunted  a full moon over a foggy graveyard: bats, ghosts, glowing eyes
 //            and ghouls' hands clawing up from the graves
 //   jungle   a night jungle: hanging vines and fronds, tiki torches, fireflies
@@ -250,13 +250,17 @@ function ocean(p: Paint): void {
   // Specks drifting in the water.
   stars(p, 200, hexes(["#3f7f9f", "#2f6a88"]));
 
-  // A sandy floor with a wavy top.
-  const SAND = hexes(["#1f1a12", "#2e2618", "#3d3220"]);
-  const floorY = (x: number) => Math.round(h * 0.93 + Math.sin(x * 0.07) * 2 + Math.sin(x * 0.023) * 3);
+  // A thin sandy floor right along the bottom edge, so the reef shows below
+  // the table and the buttons instead of behind them.
+  const SAND = hexes(["#2e2618", "#3d3220", "#4a3d28"]);
+  const bottom = h - Math.round(BLEED / PX);
+  const sand = p.wide ? 5 : 3;
+  const floorY = (x: number) => Math.round(bottom - sand + Math.sin(x * 0.07) + Math.sin(x * 0.023) * 1.5);
+  p.notes.seaFloor = Array.from({ length: w }, (_, x) => floorY(x));
   for (let x = 0; x < w; x++) {
     const top = floorY(x);
     for (let y = top; y < h; y++) {
-      const t = ((y - top) / Math.max(1, h - top)) * (SAND.length - 1);
+      const t = ((y - top) / Math.max(1, bottom - top)) * (SAND.length - 1);
       p.put(x, y, SAND[SAND.length - 1 - Math.min(SAND.length - 1, Math.floor(t + dither(x, y)))]!);
     }
   }
@@ -267,14 +271,16 @@ function ocean(p: Paint): void {
 /** Coral of a few kinds, packed along the sea floor: branches, brains, fans, tubes. */
 function reef(p: Paint, floorY: (x: number) => number): void {
   const { w, h, rng } = p;
-  const PINK = hexes(["#7a1f4a", "#b8356a", "#ff6b9d"]);
-  const ORANGE = hexes(["#7a3510", "#c2581c", "#ff9f1c"]);
-  const PURPLE = hexes(["#3a1f6a", "#5b3aa0", "#9a7aff"]);
-  const TEAL = hexes(["#0f4a4a", "#17807a", "#3fd0b8"]);
-  const YELLOW = hexes(["#6a5410", "#b8901c", "#ffd166"]);
-  const kinds = [PINK, ORANGE, PURPLE, TEAL, YELLOW];
-  const scale = p.wide ? 1 : 0.7;
-  for (let x = rng.int(4); x < w; x += 5 + rng.int(9)) {
+  // Bright, so it reads through the gaps between the buttons on a phone.
+  const PINK = hexes(["#c43a74", "#ff6b9d", "#ffc2d8"]);
+  const ORANGE = hexes(["#c2581c", "#ff9f1c", "#ffd08a"]);
+  const PURPLE = hexes(["#6a48c0", "#9a7aff", "#d4c6ff"]);
+  const TEAL = hexes(["#17907f", "#3fd0b8", "#a8fff0"]);
+  const YELLOW = hexes(["#b8901c", "#ffd166", "#fff0b0"]);
+  const RED = hexes(["#a8243a", "#ff4f6d", "#ffb0bc"]);
+  const kinds = [PINK, ORANGE, PURPLE, TEAL, YELLOW, RED];
+  const scale = p.wide ? 1.3 : 0.85;
+  for (let x = rng.int(3); x < w; x += 4 + rng.int(7)) {
     const base = floorY(x) + 1;
     const c = kinds[rng.int(kinds.length)]!;
     const kind = rng.int(4);
@@ -324,7 +330,7 @@ function reef(p: Paint, floorY: (x: number) => number): void {
     }
   }
   // Sand ripples in front of the reef.
-  for (let x = 0; x < w; x++) if ((x * 7) % 11 === 0) p.put(x, Math.min(h - 1, floorY(x) + 3 + ((x >> 2) % 3)), hex("#4a3d28"));
+  for (let x = 0; x < w; x++) if ((x * 7) % 11 === 0) p.put(x, Math.min(h - 1, floorY(x) + 2 + ((x >> 2) % 2)), hex("#5a4a30"));
 }
 
 function graveyard(p: Paint): void {

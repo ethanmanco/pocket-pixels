@@ -375,12 +375,14 @@ const EYE = hex("#0a0a14");
 
 function ocean(s: MotionScene): Live {
   const { w, h } = s;
-  const floorY = (x: number) => Math.round(h * 0.93 + Math.sin(x * 0.07) * 2 + Math.sin(x * 0.023) * 3);
-  // Seaweed in among the coral, swaying in the current.
-  const WEED = hexes(["#0d4a32", "#137044", "#1b8a52"]);
-  const weeds = Array.from({ length: Math.max(4, Math.round(w / 26)) }, () => {
+  // The sea floor the still scene drew (space.ts), along the bottom edge.
+  const floor = s.notes.seaFloor ?? [];
+  const floorY = (x: number) => floor[Math.max(0, Math.min(floor.length - 1, x))] ?? h - 8;
+  // A little seaweed in among the coral, swaying in the current.
+  const WEED = hexes(["#137044", "#1b8a52", "#27a862"]);
+  const weeds = Array.from({ length: Math.max(3, Math.round(w / 34)) }, () => {
     const x = Math.floor(rand(0, w));
-    return { x, base: floorY(x), tall: Math.round(h * rand(0.05, s.wide ? 0.2 : 0.11)), c: pick(WEED), ph: rand(0, 6) };
+    return { x, base: floorY(x), tall: Math.round(h * rand(0.03, s.wide ? 0.09 : 0.06)), c: pick(WEED), ph: rand(0, 6) };
   });
   type Bubble = { x: number; y: number; vy: number; ph: number; ring: boolean };
   const bubbles: Bubble[] = [];
