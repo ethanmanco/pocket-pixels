@@ -24,53 +24,54 @@ interface Look {
   notches?: { color: string; every: number };
   /** Cobwebs in the felt's corners. */
   webs?: string;
-  /** See-through felt: how solid the felt edge, felt and center are (0 to 1). The backdrop shows through. */
+  /** See-through felt: how solid the felt edge, felt and center are (0 to 1). The moving backdrop shows through. */
   glass?: [number, number, number];
 }
 
 const LOOKS: Record<Theme, Look> = {
   space: {
-    colors: ["#04030c", "#8a8fd8", "#3d3a7a", "#04030c", "#0e1638", "#131e4a", "#17275c"],
-    dots: { colors: ["#2a3a78", "#33478c", "#4a5fa8"], every: 70 },
+    colors: ["#04030c", "#8a8fd8", "#3d3a7a", "#04030c", "#8a8fd8", "#131e4a", "#131e4a"],
+    glass: [0.35, 0.5, 0.5],
   },
   neon: {
     colors: ["#0a0014", "#ff8be8", "#c2189a", "#0a0014", "#1c0b3a", "#24104a", "#2c1458"],
     grid: { color: "#33186a", every: 16 },
   },
   vegas: {
-    colors: ["#140405", "#f3d27a", "#b8862b", "#140405", "#4a0c18", "#5c1020", "#6b1428"],
-    dots: { colors: ["#7c1d33", "#86223a"], every: 45 },
+    colors: ["#140405", "#f3d27a", "#b8862b", "#140405", "#f3d27a", "#5c1020", "#5c1020"],
+    glass: [0.35, 0.5, 0.5],
   },
   ocean: {
     colors: ["#02121a", "#ffd9a0", "#b5793a", "#02121a", "#9fe8ff", "#073048", "#073048"],
     glass: [0.35, 0.4, 0.4],
   },
   haunted: {
-    colors: ["#050307", "#8c8a9e", "#4a4658", "#050307", "#1a1124", "#21152e", "#281a38"],
-    dots: { colors: ["#3a2a4e", "#33264a"], every: 110 },
+    colors: ["#050307", "#8c8a9e", "#4a4658", "#050307", "#8c8a9e", "#21152e", "#21152e"],
+    glass: [0.35, 0.5, 0.5],
     webs: "#4a3e5e",
   },
   jungle: {
-    colors: ["#0b0702", "#d9b56a", "#9c7a3c", "#0b0702", "#0f3a22", "#124528", "#155030"],
-    dots: { colors: ["#1c5c36", "#1a5632"], every: 60 },
+    colors: ["#0b0702", "#d9b56a", "#9c7a3c", "#0b0702", "#d9b56a", "#124528", "#124528"],
+    glass: [0.35, 0.5, 0.5],
     notches: { color: "#5a4220", every: 10 },
   },
   arctic: {
-    colors: ["#06121c", "#ffffff", "#a8d8f0", "#06121c", "#0f3550", "#124062", "#164a72"],
-    dots: { colors: ["#2a6a94", "#3a7aa4"], every: 90 },
+    colors: ["#06121c", "#ffffff", "#a8d8f0", "#06121c", "#ffffff", "#124062", "#124062"],
+    glass: [0.35, 0.5, 0.5],
   },
   desert: {
-    colors: ["#140a04", "#c08850", "#7a4a22", "#140a04", "#5a2a14", "#6a3218", "#7a3a1c"],
-    dots: { colors: ["#86452a", "#8c4a2c"], every: 70 },
+    colors: ["#140a04", "#c08850", "#7a4a22", "#140a04", "#f0b070", "#6a3218", "#6a3218"],
+    glass: [0.35, 0.5, 0.5],
     notches: { color: "#4e2c12", every: 14 },
   },
   volcano: {
-    colors: ["#050202", "#6a5a56", "#2e2626", "#050202", "#1a0d0a", "#221210", "#2a1612"],
-    dots: { colors: ["#5a1e0a", "#7a2a0c", "#9a3a10"], every: 55 },
+    colors: ["#050202", "#6a5a56", "#2e2626", "#050202", "#ff8a2a", "#221210", "#221210"],
+    glass: [0.35, 0.5, 0.5],
   },
   sakura: {
-    colors: ["#12040a", "#ff8fa3", "#b0243c", "#12040a", "#1a1838", "#1e1c44", "#23204e"],
-    dots: { colors: ["#4a3a6e", "#6a3a6a"], every: 100 },
+    colors: ["#12040a", "#ff8fa3", "#b0243c", "#12040a", "#ff8fa3", "#1e1c44", "#1e1c44"],
+    // A little more solid: the blossoms are bright behind the players.
+    glass: [0.35, 0.66, 0.66],
   },
   terminal: {
     colors: ["#000000", "#3cff7a", "#0a5a28", "#000000", "#020c06", "#031208", "#04180b"],
