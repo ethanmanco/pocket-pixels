@@ -40,7 +40,7 @@ export function inSeason(t: Theme, d = new Date()): boolean {
 
 /** Browser bar color, and the swatch in the menu (sky, rail, felt). */
 export const THEME_COLORS: Record<Theme, { bg: string; rail: string; felt: string }> = {
-  christmas: { bg: "#040a18", rail: "#c8202e", felt: "#0f4a2a" },
+  christmas: { bg: "#040a18", rail: "#a01628", felt: "#1e5c30" },
   space: { bg: "#05050f", rail: "#3d3a7a", felt: "#17275c" },
   neon: { bg: "#0b0418", rail: "#e0249f", felt: "#2c1458" },
   vegas: { bg: "#07060a", rail: "#c8962f", felt: "#7a182c" },

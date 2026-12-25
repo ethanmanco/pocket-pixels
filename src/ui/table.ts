@@ -29,11 +29,10 @@ interface Look {
 }
 
 const LOOKS: Record<Theme, Look> = {
-  // Evergreen felt in a candy-cane rail.
+  // Pine-green felt (warm, so it stays green over the night sky) in a red rail with gold trim.
   christmas: {
-    colors: ["#14040a", "#ff8a94", "#c8202e", "#14040a", "#ffd166", "#0c3a22", "#0c3a22"],
+    colors: ["#14040a", "#f3c95a", "#a01628", "#14040a", "#f3c95a", "#1e5c30", "#1e5c30"],
     glass: [0.35, 0.5, 0.5],
-    notches: { color: "#fff4f4", every: 3 },
   },
   space: {
     colors: ["#04030c", "#8a8fd8", "#3d3a7a", "#04030c", "#8a8fd8", "#131e4a", "#131e4a"],

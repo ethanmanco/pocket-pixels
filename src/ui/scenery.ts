@@ -847,9 +847,10 @@ const SANTA = DEER.map((deer) =>
     return d + rein + d.replace("N", "K") + (y === 3 ? "rr" : "..") + sleigh;
   }),
 );
+// Bright, so the team shows clearly through the glass table.
 const SANTA_COLORS: Record<string, RGB> = {
-  A: hex("#d8c8a0"), N: hex("#ff2a2a"), K: hex("#2a1a10"), H: hex("#9a6a3a"), B: hex("#8a5a32"), L: hex("#5a3a1e"),
-  R: hex("#e02a2a"), W: hex("#f4f4f4"), F: hex("#f2c8a0"), S: hex("#8a6a3a"), C: hex("#c81e28"), G: hex("#ffd166"), r: hex("#c8962f"),
+  A: hex("#f4e6c0"), N: hex("#ff3030"), K: hex("#3a2414"), H: hex("#c89058"), B: hex("#b87c44"), L: hex("#80522c"),
+  R: hex("#ff3b3b"), W: hex("#ffffff"), F: hex("#ffd8b0"), S: hex("#c09858"), C: hex("#ff2a3a"), G: hex("#ffe08a"), r: hex("#ffd166"),
 };
 
 function christmas(s: MotionScene): Live {
@@ -876,13 +877,16 @@ function christmas(s: MotionScene): Live {
   const dust: Dust[] = [];
   const fly = () => {
     if (sleighs.list.length) return;
-    const k = s.wide ? 2 : 1;
+    // Big enough to make out: twice the art size on a phone, three times on a wide screen.
+    const k = s.wide ? 3 : 2;
     const go = across(w, rand(18, 24) * k, SANTA[0]![0]!.length * k + 2);
     const tall = SANTA[0]!.length * k;
-    const [top, bottom] = openSky
-      ? [(openSky[0] + BLEED) / PX, (openSky[1] + BLEED) / PX - tall]
+    // Through clear sky where he shows in full color (the glass table tints him), else over the table.
+    const sky = clearSky && clearSky[1] - clearSky[0] >= tall * PX ? clearSky : openSky;
+    const [top, bottom] = sky
+      ? [(sky[0] + BLEED) / PX, (sky[1] + BLEED) / PX - tall]
       : [h * 0.15, h * 0.45];
-    sleighs.add({ ...go, y: Math.round(rand(top, Math.max(top, bottom))), vy: rand(-0.8, 0.3), frames: SANTA, fps: 6, colors: SANTA_COLORS, scale: k, bob: 1.5 });
+    sleighs.add({ ...go, y: Math.round(rand(top, Math.max(top, bottom))), vy: sky === clearSky ? 0 : rand(-0.8, 0.3), frames: SANTA, fps: 6, colors: SANTA_COLORS, scale: k, bob: 1.5 });
   };
   return {
     frame(p, t, dt) {
@@ -946,6 +950,8 @@ function christmas(s: MotionScene): Live {
       flash = size === "big" ? 1.2 : 0.4;
       if (size === "big") { allOn = 1.5; fly(); }
     },
+    // Santa moves a pixel or more a frame at his size: 60 keeps him smooth.
+    fps: 60,
   };
 }
 
@@ -1289,6 +1295,12 @@ const running = () => Boolean(enabled && live && img && !document.hidden && !red
 let openSky: [number, number] | null = null;
 export function setOpenSky(top: number, bottom: number): void {
   openSky = bottom - top > 20 ? [top, bottom] : null;
+}
+
+/** Open sky with nothing in front of it, top and bottom in screen pixels (set by the table screen). */
+let clearSky: [number, number] | null = null;
+export function setClearSky([top, bottom]: [number, number]): void {
+  clearSky = bottom - top > 20 ? [top, bottom] : null;
 }
 
 /** Put the moving layer in the page (just above the still backdrop). */

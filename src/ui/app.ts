@@ -26,7 +26,7 @@ import { pixelSVG } from "./pixels";
 import { isMuted, resetAudio, setLoud, setMuted, sfx, unlockAudio } from "./sfx";
 import { LocalSource, OnlineSource, type Opponent, type TableSource, type Update } from "./source";
 import { type Saved, START_STACK, type Theme, defaults, emptyStats, load, save, seasonal } from "./storage";
-import { initMotion, setMotion, setOpenSky } from "./scenery";
+import { initMotion, setClearSky, setMotion, setOpenSky } from "./scenery";
 import { askForTilt, backdropBeat, GHOST, GHOST_PALETTE, paintSpace, setBackdropTheme, setTilt, tiltNeedsAsking } from "./space";
 import { paintTable, setTableTheme, SPIDER, tableSwatch } from "./table";
 import { THEMES, THEME_COLORS, THEME_NAMES, inSeason, isTheme } from "./themes";
@@ -1246,6 +1246,13 @@ export class TableApp {
     setOpenSky(this.el.upper.getBoundingClientRect().bottom, this.el.board.getBoundingClientRect().bottom);
 
     this.renderControls();
+    // Open sky with nothing in front (Santa), between the table and the
+    // buttons. Not with the panel beside the table: there he crosses the open
+    // felt, in line with the clear sky over the panel.
+    const felt = this.el.felt.getBoundingClientRect();
+    const log = this.el.log.getBoundingClientRect();
+    const buttons = this.el.controls.querySelector(".row--main")?.getBoundingClientRect() ?? this.el.controls.getBoundingClientRect();
+    setClearSky(log.left >= felt.right - 1 ? [0, 0] : [felt.bottom - 4, buttons.top + 4]);
   }
 
   private betEl(seat: number): HTMLElement | null {
