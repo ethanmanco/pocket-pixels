@@ -50,6 +50,12 @@ export interface Notes {
   ground?: number[];
   /** The volcano's crater, if there is one. */
   crater?: [number, number];
+  /** Christmas tree lights and ornaments that twinkle, with their colors. */
+  lights?: { x: number; y: number; c: RGB }[];
+  /** The star on top of the Christmas tree. */
+  treeTop?: [number, number];
+  /** The tops of chimneys, where smoke rises. */
+  chimneys?: [number, number][];
 }
 
 /** A dithered vertical gradient between rows y0 and y1. */

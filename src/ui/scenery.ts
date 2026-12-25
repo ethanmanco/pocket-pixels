@@ -9,7 +9,7 @@
 // It stops when the page is hidden, and freezes on its current frame when the
 // Motion switch is off or the device asks for reduced motion.
 
-import { BLEED, dither, hex, hexes, PX, sprite2, type Notes, type RGB } from "./paint";
+import { BLEED, dim, dither, hex, hexes, PX, sprite2, type Notes, type RGB } from "./paint";
 import type { Theme } from "./themes";
 
 export interface MotionScene {
@@ -824,6 +824,131 @@ const PENGUIN = [
 ];
 const PENGUIN_COLORS = { K: hex("#14141c"), W: hex("#f4f4f8"), E: hex("#ffffff"), O: hex("#ff9f1c") };
 
+// Santa's sleigh, pulled by Rudolph and one more reindeer, facing left (it is
+// turned around to fly right). Two frames, so the reindeer gallop.
+const DEER = [
+  ["A.A......", ".AA......", "NHHB.....", "..BBBBBBB", "..BBBBBB.", ".L.L..L.L"],
+  ["A.A......", ".AA......", "NHHB.....", "..BBBBBBB", "..BBBBBB.", "..LL..LL."],
+];
+const SLEIGH = [
+  "......RRRW...",
+  "......FFRR...",
+  "......WWRR.SS",
+  "G.....RRRRSSS",
+  "GCCCCCCCCCCCC",
+  ".CCCCCCCCCCC.",
+  "GGGGGGGGGGGG.",
+];
+/** The whole team in one sprite: Rudolph in front, reins back to the sleigh. */
+const SANTA = DEER.map((deer) =>
+  SLEIGH.map((sleigh, y) => {
+    const d = deer[y] ?? ".........";
+    const rein = y === 3 ? "r" : ".";
+    return d + rein + d.replace("N", "K") + (y === 3 ? "rr" : "..") + sleigh;
+  }),
+);
+const SANTA_COLORS: Record<string, RGB> = {
+  A: hex("#d8c8a0"), N: hex("#ff2a2a"), K: hex("#2a1a10"), H: hex("#9a6a3a"), B: hex("#8a5a32"), L: hex("#5a3a1e"),
+  R: hex("#e02a2a"), W: hex("#f4f4f4"), F: hex("#f2c8a0"), S: hex("#8a6a3a"), C: hex("#c81e28"), G: hex("#ffd166"), r: hex("#c8962f"),
+};
+
+function christmas(s: MotionScene): Live {
+  const { w, h, notes } = s;
+  const bulbs = notes.bulbs ?? [];
+  const lights = notes.lights ?? [];
+  const chimneys = notes.chimneys ?? [];
+  const star = notes.treeTop;
+  const stars = twinkler(Math.round((w * h) / 1800), w, 0, h, hexes(["#ffffff", "#cfe3ff"]), notes.skyline);
+  const BULB = hexes(["#ff3b3b", "#3bd16f", "#ffd166", "#4fa3ff"]);
+  const GOLD = hex("#ffd166");
+  const WHITE: RGB = [255, 255, 255];
+  let flash = 0;
+  let allOn = 0;
+  // Smoke curling up from the chimneys.
+  type Puff = { x: number; y: number; age: number; drift: number };
+  const puffs: Puff[] = [];
+  const puffDue = every(0.5, 1.1, 0.2);
+  const SMOKE = hex("#8a96b0");
+  // Santa now and then, through the open part of the table; sparkles behind.
+  const sleighs = movers();
+  const santaDue = every(40, 70, rand(6, 14));
+  type Dust = { x: number; y: number; age: number };
+  const dust: Dust[] = [];
+  const fly = () => {
+    if (sleighs.list.length) return;
+    const k = s.wide ? 2 : 1;
+    const go = across(w, rand(18, 24) * k, SANTA[0]![0]!.length * k + 2);
+    const tall = SANTA[0]!.length * k;
+    const [top, bottom] = openSky
+      ? [(openSky[0] + BLEED) / PX, (openSky[1] + BLEED) / PX - tall]
+      : [h * 0.15, h * 0.45];
+    sleighs.add({ ...go, y: Math.round(rand(top, Math.max(top, bottom))), vy: rand(-0.8, 0.3), frames: SANTA, fps: 6, colors: SANTA_COLORS, scale: k, bob: 1.5 });
+  };
+  return {
+    frame(p, t, dt) {
+      stars(p, t);
+      flash = Math.max(0, flash - dt);
+      allOn = Math.max(0, allOn - dt);
+      // String lights: the colors chase along each strand; a big moment flashes them all.
+      const step = Math.floor(t * 2.5);
+      const blink = flash > 0 && Math.floor(flash * 8) % 2 === 0;
+      bulbs.forEach(([x, y], i) => {
+        const c = blink ? WHITE : BULB[(i + step) % BULB.length]!;
+        p.put(x, y, c);
+        p.mix(x, y + 1, c, 0.3);
+      });
+      // Tree lights twinkling, each at its own pace (all on for a big moment).
+      lights.forEach((l, i) => {
+        const b = Math.sin(t * (1.2 + (i % 5) * 0.35) + i * 1.7);
+        if (allOn > 0 || b > 0.1) {
+          p.put(l.x, l.y, l.c);
+          if (allOn > 0 || b > 0.8) for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) p.mix(l.x + dx, l.y + dy, l.c, 0.4);
+        } else p.put(l.x, l.y, dim(l.c, 0.4));
+      });
+      // The star's glow, breathing.
+      if (star) {
+        const a = 0.18 + 0.1 * Math.sin(t * 1.8) + (allOn > 0 ? 0.3 : 0);
+        for (let dy = -7; dy <= 7; dy++) for (let dx = -7; dx <= 7; dx++) {
+          const d = Math.hypot(dx, dy);
+          if (d > 3 && d < 7.5) p.mix(star[0] + dx, star[1] + dy, GOLD, a * (1 - (d - 3) / 4.5));
+        }
+      }
+      // Chimney smoke.
+      if (chimneys.length && puffs.length < chimneys.length * 6 && puffDue(dt)) {
+        const [x, y] = pick(chimneys);
+        puffs.push({ x, y, age: 0, drift: rand(2, 4) });
+      }
+      for (let i = puffs.length - 1; i >= 0; i--) {
+        const f = puffs[i]!;
+        f.age += dt;
+        if (f.age > 4) { puffs.splice(i, 1); continue; }
+        const x = Math.round(f.x + f.drift * f.age + Math.sin(f.age * 2) * 0.8);
+        const y = Math.round(f.y - f.age * 3.2);
+        const a = 0.45 * (1 - f.age / 4);
+        const r = f.age > 1.5 ? 1 : 0;
+        for (let dy = 0; dy <= r; dy++) for (let dx = 0; dx <= r; dx++) p.mix(x + dx, y + dy, SMOKE, a);
+      }
+      // Santa going over, leaving a trail of sparkles.
+      if (santaDue(dt)) fly();
+      sleighs.frame(p, dt);
+      for (const m of sleighs.list) {
+        const width = SANTA[0]![0]!.length * m.scale;
+        if (Math.random() < 0.6) dust.push({ x: m.right ? m.x - 1 : m.x + width, y: m.y + (4 + rand(-1, 3)) * m.scale, age: 0 });
+      }
+      for (let i = dust.length - 1; i >= 0; i--) {
+        const d = dust[i]!;
+        d.age += dt;
+        if (d.age > 1.2) { dust.splice(i, 1); continue; }
+        p.mix(Math.round(d.x), Math.round(d.y + d.age * 3), Math.random() < 0.5 ? GOLD : WHITE, 0.9 * (1 - d.age / 1.2));
+      }
+    },
+    beat(size) {
+      flash = size === "big" ? 1.2 : 0.4;
+      if (size === "big") { allOn = 1.5; fly(); }
+    },
+  };
+}
+
 function arctic(s: MotionScene): Live {
   const { w, h } = s;
   // The snowdrifts the still scene drew (space.ts) along the bottom edge.
@@ -1144,7 +1269,7 @@ function terminal(s: MotionScene): Live {
   };
 }
 
-const MAKERS: Partial<Record<Theme, (s: MotionScene) => Live>> = { neon, space, vegas, ocean, haunted, jungle, arctic, desert, volcano, sakura, terminal };
+const MAKERS: Partial<Record<Theme, (s: MotionScene) => Live>> = { christmas, neon, space, vegas, ocean, haunted, jungle, arctic, desert, volcano, sakura, terminal };
 
 // ------------------------------------------------------------------ the loop
 

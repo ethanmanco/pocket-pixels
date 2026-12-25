@@ -12,6 +12,8 @@
 //   volcano  an erupting volcano over a river of lava, with rising embers
 //   sakura   cherry blossom branches, Mount Fuji and the moon, falling petals
 //   terminal green code raining down a black screen
+//   christmas a snowy village on Christmas Eve: string lights, chimney smoke,
+//            a big decorated tree, and Santa's sleigh going over
 //   classic  plain (drawn by CSS)
 // Big set pieces (planet, sun, moon) only appear on wide screens: on a phone
 // the table covers the middle. What moves (fish, twinkling stars, city lights,
@@ -20,7 +22,7 @@
 // switch and reduced motion hold all of it still.
 
 import { Rng } from "../engine/rng";
-import { ball, BLEED, dim, dither, gradient, hex, hexes, PX, sprite, sprite2, stars, type Notes, type Paint } from "./paint";
+import { ball, BLEED, dim, dither, gradient, hex, hexes, PX, sprite, sprite2, stars, type Notes, type Paint, type RGB } from "./paint";
 import { motionBeat, setMotionScene } from "./scenery";
 import { SUIT_SHAPES } from "./cards";
 import { pixelSVG } from "./pixels";
@@ -254,6 +256,177 @@ function vegas(p: Paint): void {
       }));
     });
   }
+}
+
+/** A snowy pine: rows of branches that step in, snow on the tips, a stub of trunk. */
+function pine(p: Paint, cx: number, base: number, tall: number, green: RGB, snow: RGB, trunk: RGB): void {
+  p.put(cx, base - 1, trunk);
+  for (let i = 0; i < tall - 1; i++) {
+    const y = base - 2 - i;
+    const left = tall - 1 - i;
+    const half = Math.floor(left * 0.42) + (left % 3 === 0 ? 1 : 0);
+    for (let dx = -half; dx <= half; dx++) p.put(cx + dx, y, green);
+    // Snow sits on the tips of each layer.
+    if (left % 3 === 0 && half > 0) { p.put(cx - half, y, snow); p.put(cx + half, y, snow); }
+  }
+  p.put(cx, base - tall, snow);
+}
+
+function christmas(p: Paint): void {
+  const { w, h, rng } = p;
+  gradient(p, hexes(["#030714", "#060f26", "#0b1a3a", "#13264c"]));
+  const bottom = h - Math.round(BLEED / PX);
+  const snowTop = bottom - (p.wide ? 9 : 7);
+
+  // Pale snowy hills in the distance, with pines along them.
+  const hills = new Array<number>(w);
+  const HILL = hexes(["#2a3e66", "#314873"]);
+  const CREST = hex("#9ab4d8");
+  for (let x = 0; x < w; x++) {
+    const y = Math.round(snowTop - (p.wide ? 20 : 13) - 6 * Math.sin(x * 0.035 + 1) - 3 * Math.sin(x * 0.11));
+    hills[x] = y;
+    for (let yy = y; yy < snowTop; yy++) p.put(x, yy, yy === y ? CREST : HILL[dither(x, yy) < 0.5 ? 0 : 1]!);
+  }
+  p.notes.skyline = hills;
+  for (let x = rng.int(5); x < w; x += 3 + rng.int(6)) {
+    pine(p, x, hills[x]! + 3 + rng.int(3), 5 + rng.int(p.wide ? 6 : 4), hex("#13243c"), hex("#7a94bc"), hex("#13243c"));
+  }
+
+  // Stars down to the hills, fading as they get close.
+  const STARS = hexes(["#ffffff", "#cfe3ff", "#ffe9b0"]);
+  for (let i = 0; i < Math.floor((w * h) / 180); i++) {
+    const x = rng.int(w);
+    const y = rng.int(h);
+    const floor = hills[x]! - 8;
+    if (y >= floor) continue;
+    const fade = 1 - 0.8 * (y / floor) ** 1.6;
+    p.put(x, y, dim(STARS[rng.int(STARS.length)]!, (rng.next() < 0.6 ? 0.55 : 1) * fade));
+  }
+
+  // A big decorated tree in the open space above the side panel.
+  const lights: NonNullable<Notes["lights"]> = [];
+  if (p.wide) {
+    const cx = Math.round(w * 0.84);
+    const topY = Math.round(h * 0.13);
+    const tall = snowTop - topY;
+    const most = Math.round(Math.min(w * 0.11, tall * 0.38));
+    const GREEN = hexes(["#0a341c", "#0f4626", "#17602f", "#22783a"]);
+    const halfAt = (y: number) => {
+      const t = (y - topY) / tall;
+      const tier = (t * 6) % 1;
+      return Math.round(most * (0.12 + 0.88 * t) * (0.62 + 0.38 * tier));
+    };
+    for (let y = topY + 4; y < snowTop - 3; y++) {
+      const half = halfAt(y);
+      for (let dx = -half; dx <= half; dx++) {
+        // Lit from the upper left, darker at the edges.
+        const light = 1.6 - (dx + half) / (half + 1) + dither(cx + dx, y) * 0.9 - (Math.abs(dx) > half - 2 ? 0.8 : 0);
+        p.put(cx + dx, y, GREEN[Math.max(0, Math.min(3, Math.floor(light * 1.4)))]!);
+      }
+      // Snow along the bottom edge of each tier.
+      if (halfAt(y + 1) < half - 2) for (let dx = -half; dx <= half; dx += 2) p.put(cx + dx, y, hex("#e8f0ff"));
+    }
+    for (let y = snowTop - 3; y < snowTop; y++) for (let dx = -2; dx <= 2; dx++) p.put(cx + dx, y, hex("#4a2c1a"));
+    // A gold garland sweeping across, tier by tier.
+    for (let k = 0; k < 6; k++) {
+      const y0 = topY + Math.round(tall * (0.12 + k * 0.14));
+      const half = halfAt(y0 + 6);
+      for (let dx = -half + 1; dx < half; dx += 2) p.put(cx + dx, y0 + Math.round(((dx + half) / (half * 2)) * 7), hex("#ffd166"));
+    }
+    // Ornaments and lights (they twinkle in scenery.ts).
+    const BAUBLES = hexes(["#ff3b3b", "#ffd166", "#4fa3ff", "#e8e8ff", "#ff8ad8", "#3bd16f"]);
+    for (let i = 0; i < Math.round(tall * most * 0.04); i++) {
+      const y = topY + 6 + rng.int(tall - 10);
+      const half = halfAt(y) - 2;
+      if (half < 1) continue;
+      const x = cx - half + rng.int(half * 2 + 1);
+      const c = BAUBLES[rng.int(BAUBLES.length)]!;
+      p.put(x, y, c);
+      lights.push({ x, y, c });
+    }
+    // The star on top.
+    const STAR = [
+      "...Y...",
+      "...Y...",
+      "YYYYYYY",
+      ".YYYYY.",
+      "..YYY..",
+      ".YY.YY.",
+      "YY...YY",
+    ];
+    sprite(p, STAR, cx - 3, topY - 3, hex("#ffd166"));
+    p.put(cx, topY, hex("#fff6c8"));
+    p.notes.treeTop = [cx, topY];
+  }
+  p.notes.lights = lights;
+
+  // The village along the bottom: little houses with snowy roofs, warm
+  // windows and string lights along the eaves, with pines in between.
+  const WALLS = hexes(["#6a2a2a", "#3a4a6e", "#7a5430", "#2a5040", "#5a3a62"]);
+  const ROOF = hexes(["#2a1418", "#1e2234"]);
+  const SNOW = hexes(["#f4f8ff", "#d6e2f4"]);
+  const WIN = hexes(["#ffd166", "#ffb347"]);
+  const bulbs: [number, number][] = [];
+  const chimneys: [number, number][] = [];
+  for (let x = rng.int(4); x < w; ) {
+    if (rng.next() < 0.3) {
+      pine(p, x + 3, snowTop + 1, 7 + rng.int(p.wide ? 6 : 4), hex("#0f3a22"), SNOW[0]!, hex("#3a2414"));
+      x += 8;
+      continue;
+    }
+    const bw = 10 + rng.int(p.wide ? 8 : 6);
+    const wh = 5 + rng.int(p.wide ? 4 : 3);
+    const top = snowTop - wh;
+    const wall = WALLS[rng.int(WALLS.length)]!;
+    for (let y = top; y < snowTop; y++) for (let dx = 0; dx < bw; dx++) p.put(x + dx, y, wall);
+    // A door in the middle, windows either side.
+    const door = x + (bw >> 1) - 1;
+    for (let y = snowTop - 3; y < snowTop; y++) { p.put(door, y, hex("#2a1810")); p.put(door + 1, y, hex("#2a1810")); }
+    for (let dx = 2; dx < bw - 2; dx += 4) {
+      if (Math.abs(x + dx - door) < 3) continue;
+      const c = WIN[rng.int(WIN.length)]!;
+      for (const [ox, oy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) p.put(x + dx + ox, top + 2 + oy, c);
+    }
+    // A pitched roof, overhanging, snow along its slopes and ridge.
+    const roof = ROOF[rng.int(ROOF.length)]!;
+    let row = 0;
+    for (let inset = -1; inset * 2 < bw - 1; inset += 2, row++) {
+      const y = top - 1 - row;
+      for (let dx = inset; dx < bw - inset; dx++) p.put(x + dx, y, roof);
+      p.put(x + inset, y, SNOW[0]!);
+      p.put(x + bw - 1 - inset, y, SNOW[0]!);
+    }
+    for (let dx = 0; dx < bw; dx++) {
+      const y = top - row;
+      const inset = row * 2 - 1;
+      if (dx >= inset && dx < bw - inset) p.put(x + dx, y, SNOW[1]!);
+    }
+    // String lights along the eave.
+    for (let dx = 0; dx < bw; dx += 2) bulbs.push([x + dx, top]);
+    // Some have a chimney.
+    if (rng.next() < 0.6) {
+      const chx = x + Math.round(bw * 0.72);
+      const chTop = top - row - 1;
+      for (let y = chTop; y < top - 1; y++) { p.put(chx, y, hex("#5a2a22")); p.put(chx + 1, y, hex("#5a2a22")); }
+      p.put(chx, chTop - 1, SNOW[0]!); p.put(chx + 1, chTop - 1, SNOW[0]!);
+      chimneys.push([chx, chTop - 2]);
+    }
+    x += bw + 2 + rng.int(3);
+  }
+  bulbs.forEach(([x, y], i) => p.put(x, y, hexes(["#ff3b3b", "#3bd16f", "#ffd166", "#4fa3ff"])[i % 4]!));
+  p.notes.bulbs = bulbs;
+  p.notes.chimneys = chimneys;
+
+  // Snow on the ground, with soft drifts, moonlit (a little blue, not glaring).
+  const GROUND = hexes(["#d4deee", "#b6c6de"]);
+  const ground = new Array<number>(w).fill(snowTop);
+  for (let x = 0; x < w; x++) {
+    const bump = Math.round(Math.sin(x * 0.21) + Math.sin(x * 0.07 + 2));
+    const y0 = snowTop - (bump > 0 ? 1 : 0);
+    ground[x] = y0;
+    for (let y = y0; y < h; y++) p.put(x, y, GROUND[(y - y0 > 2 && dither(x, y) < 0.35) || y === y0 + 1 ? 1 : 0]!);
+  }
+  p.notes.ground = ground;
 }
 
 function ocean(p: Paint): void {
@@ -814,7 +987,7 @@ function rand(rng: Rng, a: number, b: number): number {
   return a + rng.next() * (b - a);
 }
 
-const SCENES: Record<Theme, ((p: Paint) => void) | null> = { space, neon, vegas, ocean, haunted, jungle, arctic, desert, volcano, sakura, terminal, classic: null };
+const SCENES: Record<Theme, ((p: Paint) => void) | null> = { christmas, space, neon, vegas, ocean, haunted, jungle, arctic, desert, volcano, sakura, terminal, classic: null };
 
 /**
  * The slow moving bits over the backdrop (their look and motion are in
@@ -822,6 +995,7 @@ const SCENES: Record<Theme, ((p: Paint) => void) | null> = { space, neon, vegas,
  * `top` is how far down the screen they start; `secs` how long one lasts.
  */
 const SPARKLES: Record<Theme, { count: number; top: number; secs?: [number, number]; sprite?: string }> = {
+  christmas: { count: 26, top: 0.9, secs: [6, 11] },
   space: { count: 14, top: 1 },
   neon: { count: 10, top: 0.6 },
   vegas: { count: 10, top: 0.45 },

@@ -25,11 +25,11 @@ import { flipIn, slide } from "./motion";
 import { pixelSVG } from "./pixels";
 import { isMuted, resetAudio, setLoud, setMuted, sfx, unlockAudio } from "./sfx";
 import { LocalSource, OnlineSource, type Opponent, type TableSource, type Update } from "./source";
-import { type Saved, START_STACK, type Theme, defaults, emptyStats, load, save } from "./storage";
+import { type Saved, START_STACK, type Theme, defaults, emptyStats, load, save, seasonal } from "./storage";
 import { initMotion, setMotion, setOpenSky } from "./scenery";
 import { askForTilt, backdropBeat, GHOST, GHOST_PALETTE, paintSpace, setBackdropTheme, setTilt, tiltNeedsAsking } from "./space";
 import { paintTable, setTableTheme, SPIDER, tableSwatch } from "./table";
-import { THEMES, THEME_COLORS, THEME_NAMES, isTheme } from "./themes";
+import { THEMES, THEME_COLORS, THEME_NAMES, inSeason, isTheme } from "./themes";
 import { type HandStory, handImage, shareText } from "./share";
 import { devSeed, isFast, reducedMotion, sleep } from "./timing";
 
@@ -117,6 +117,12 @@ export class TableApp {
   constructor(root: HTMLElement, private mode: Mode) {
     // A demo seed starts from a clean slate so the hand plays out the same way.
     this.saved = devSeed() === null ? load() : defaults();
+    // Christmas Day switches everyone to the Christmas theme, and the day after switches back.
+    if (devSeed() === null) {
+      const before = this.saved;
+      this.saved = seasonal(before);
+      if (this.saved !== before) save(this.saved);
+    }
     setMuted(this.saved.muted);
     setLoud(this.saved.loud && !this.saved.muted);
     this.applyTheme(this.saved.theme);
@@ -832,7 +838,7 @@ export class TableApp {
         </section>`) : "",
       this.group("theme", "Theme", THEME_NAMES[this.saved.theme], `
         <div class="theme-grid" role="radiogroup" aria-labelledby="g-theme">
-          ${THEMES.map((t) => `<button class="theme-pick" role="radio" aria-checked="${t === this.saved.theme}" data-m="theme" data-theme="${t}">
+          ${THEMES.filter((t) => inSeason(t) || t === this.saved.theme).map((t) => `<button class="theme-pick" role="radio" aria-checked="${t === this.saved.theme}" data-m="theme" data-theme="${t}">
             <span class="theme-swatch" aria-hidden="true" style="--sky:${THEME_COLORS[t].bg};background-image:url('data:image/svg+xml,${encodeURIComponent(tableSwatch(t))}')"></span>${THEME_NAMES[t]}</button>`).join("")}
         </div>`),
       this.group("level", "Bots", LEVEL_NAMES[level], this.levelSection()),
@@ -981,6 +987,8 @@ export class TableApp {
         case "theme":
           if (!isTheme(b.dataset.theme)) break;
           this.saved.theme = b.dataset.theme;
+          // Your own pick: Christmas Day won't switch it back tomorrow.
+          this.saved.themeBefore = null;
           this.persist();
           this.applyTheme(this.saved.theme);
           this.renderMenu();

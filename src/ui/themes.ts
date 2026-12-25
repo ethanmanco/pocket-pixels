@@ -2,10 +2,11 @@
 // the backdrop (ui/space.ts) and the colors of everything else (style.css,
 // html[data-theme]). Cards look the same in every theme.
 
-export const THEMES = ["neon", "space", "vegas", "ocean", "haunted", "jungle", "arctic", "desert", "volcano", "sakura", "terminal", "classic"] as const;
+export const THEMES = ["christmas", "neon", "space", "vegas", "ocean", "haunted", "jungle", "arctic", "desert", "volcano", "sakura", "terminal", "classic"] as const;
 export type Theme = (typeof THEMES)[number];
 
 export const THEME_NAMES: Record<Theme, string> = {
+  christmas: "Christmas",
   space: "Space",
   neon: "Neon",
   vegas: "Vegas",
@@ -27,8 +28,19 @@ export function isTheme(v: unknown): v is Theme {
   return typeof v === "string" && (THEMES as readonly string[]).includes(v);
 }
 
+/** Christmas Day, when everyone gets the Christmas theme (see seasonal() in storage.ts). */
+export function isChristmasDay(d = new Date()): boolean {
+  return d.getMonth() === 11 && d.getDate() === 25;
+}
+
+/** Seasonal themes show in the menu only in their season: Christmas in December. */
+export function inSeason(t: Theme, d = new Date()): boolean {
+  return t !== "christmas" || d.getMonth() === 11;
+}
+
 /** Browser bar color, and the swatch in the menu (sky, rail, felt). */
 export const THEME_COLORS: Record<Theme, { bg: string; rail: string; felt: string }> = {
+  christmas: { bg: "#040a18", rail: "#c8202e", felt: "#0f4a2a" },
   space: { bg: "#05050f", rail: "#3d3a7a", felt: "#17275c" },
   neon: { bg: "#0b0418", rail: "#e0249f", felt: "#2c1458" },
   vegas: { bg: "#07060a", rail: "#c8962f", felt: "#7a182c" },

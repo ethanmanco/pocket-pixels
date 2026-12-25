@@ -4,7 +4,7 @@
 
 import { type Level, isLevel } from "../engine/brain";
 import { DEFAULT_AVATAR, isAvatarKey } from "./avatars";
-import { DEFAULT_THEME, type Theme, isTheme } from "./themes";
+import { DEFAULT_THEME, type Theme, inSeason, isChristmasDay, isTheme } from "./themes";
 
 export type { Theme };
 
@@ -39,6 +39,10 @@ export interface Saved {
   level: Level;
   /** The look of the table and backdrop. */
   theme: Theme;
+  /** The theme you had before Christmas Day switched you over (null once you pick one yourself). */
+  themeBefore: Theme | null;
+  /** The Christmas Day (YYYY-12-25) you were last switched to the Christmas theme. */
+  seasonDay: string;
   /** The backdrop shifts as the phone tilts (or the mouse moves). */
   tilt: boolean;
   /** The backdrops move: fish swim, stars twinkle, code falls. */
@@ -52,7 +56,7 @@ export function emptyStats(): Stats {
 }
 
 export function defaults(): Saved {
-  return { chips: START_STACK, stats: emptyStats(), muted: false, loud: false, players: 5, name: "", avatar: DEFAULT_AVATAR, level: "regular", theme: DEFAULT_THEME, tilt: true, motion: true };
+  return { chips: START_STACK, stats: emptyStats(), muted: false, loud: false, players: 5, name: "", avatar: DEFAULT_AVATAR, level: "regular", theme: DEFAULT_THEME, themeBefore: null, seasonDay: "", tilt: true, motion: true };
 }
 
 const count = (v: unknown, fallback: number) =>
@@ -75,6 +79,8 @@ export function load(storage: Pick<Storage, "getItem"> | null = safeStorage()): 
       avatar: isAvatarKey(v.avatar) ? v.avatar : DEFAULT_AVATAR,
       level: isLevel(v.level) ? v.level : "regular",
       theme: isTheme(v.theme) ? v.theme : DEFAULT_THEME,
+      themeBefore: isTheme(v.themeBefore) ? v.themeBefore : null,
+      seasonDay: typeof v.seasonDay === "string" ? v.seasonDay.slice(0, 10) : "",
       tilt: v.tilt !== false,
       motion: v.motion !== false,
       players: [2, 3, 4, 5, 6, 7].includes(v.players as number) ? (v.players as number) : d.players,
@@ -92,6 +98,23 @@ export function load(storage: Pick<Storage, "getItem"> | null = safeStorage()): 
   } catch {
     return d;
   }
+}
+
+/**
+ * Christmas Day: the first visit that day switches you to the Christmas theme
+ * (you can still switch away). Any other day puts back the theme you had,
+ * unless you picked Christmas yourself; out of season it goes either way.
+ */
+export function seasonal(s: Saved, d = new Date()): Saved {
+  if (isChristmasDay(d)) {
+    const day = `${d.getFullYear()}-12-25`;
+    if (s.seasonDay === day) return s;
+    return { ...s, theme: "christmas", themeBefore: s.theme === "christmas" ? s.themeBefore : s.theme, seasonDay: day };
+  }
+  if (s.theme === "christmas" && (s.themeBefore || !inSeason("christmas", d))) {
+    return { ...s, theme: s.themeBefore ?? DEFAULT_THEME, themeBefore: null };
+  }
+  return s;
 }
 
 export function save(data: Saved, storage: Pick<Storage, "setItem"> | null = safeStorage()): void {

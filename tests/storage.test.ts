@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { defaults, load, save } from "../src/ui/storage";
-import { THEMES } from "../src/ui/themes";
+import { defaults, load, save, seasonal } from "../src/ui/storage";
+import { THEMES, inSeason } from "../src/ui/themes";
 
 function memory() {
   const m = new Map<string, string>();
@@ -42,8 +42,8 @@ describe("saved data", () => {
     expect(() => save(defaults(), broken)).not.toThrow();
   });
 
-  it("keeps any of the twelve themes, and starts new players on Vegas", () => {
-    expect(THEMES).toHaveLength(12);
+  it("keeps any of the thirteen themes, and starts new players on Vegas", () => {
+    expect(THEMES).toHaveLength(13);
     expect(defaults().theme).toBe("vegas");
     const s = memory();
     for (const theme of THEMES) {
@@ -52,6 +52,37 @@ describe("saved data", () => {
     }
     s.setItem("pocket-pixels:v1", JSON.stringify({ theme: "disco" }));
     expect(load(s).theme).toBe("vegas");
+  });
+
+  it("switches everyone to Christmas on Christmas Day, and back the day after", () => {
+    const xmas = new Date(2026, 11, 25, 9);
+    const next = new Date(2026, 11, 26, 9);
+    const mine = { ...defaults(), theme: "ocean" as const };
+    const day = seasonal(mine, xmas);
+    expect(day).toMatchObject({ theme: "christmas", themeBefore: "ocean", seasonDay: "2026-12-25" });
+    // Switching away later that day sticks (no second switch the same day).
+    const away = { ...day, theme: "neon" as const, themeBefore: null };
+    expect(seasonal(away, new Date(2026, 11, 25, 20))).toBe(away);
+    // The next day puts back what you had.
+    expect(seasonal(day, next)).toMatchObject({ theme: "ocean", themeBefore: null });
+    // A new player on Christmas Day goes back to Vegas.
+    expect(seasonal(seasonal(defaults(), xmas), next).theme).toBe("vegas");
+  });
+
+  it("keeps Christmas you picked yourself through December, not after", () => {
+    const picked = { ...defaults(), theme: "christmas" as const, themeBefore: null };
+    expect(seasonal(picked, new Date(2026, 11, 28)).theme).toBe("christmas");
+    expect(seasonal(picked, new Date(2027, 0, 2)).theme).toBe("vegas");
+    expect(seasonal(picked, new Date(2026, 6, 4)).theme).toBe("vegas");
+    // Any other day and theme is left alone.
+    const ocean = { ...defaults(), theme: "ocean" as const };
+    expect(seasonal(ocean, new Date(2026, 6, 4))).toBe(ocean);
+  });
+
+  it("shows Christmas in the menu only in December", () => {
+    expect(inSeason("christmas", new Date(2026, 11, 1))).toBe(true);
+    expect(inSeason("christmas", new Date(2027, 0, 1))).toBe(false);
+    expect(inSeason("vegas", new Date(2027, 0, 1))).toBe(true);
   });
 
   it("has tilt on unless it was turned off", () => {
